@@ -67,6 +67,7 @@ SV7 O 1000개 명판있슴
   await page.click('[data-act=pCar][data-i=CJ]');
   ok(await page.locator('#pList .card').count() === 2 && /추천/.test(await page.locator('#pList').innerText()), 'CJ 송장 2건 + 박스 추천');
   await page.screenshot({ path: path.join(OUT, '4-print.png'), fullPage: true });
+  ok(await page.locator('#pList select.bk').first().locator('option[value="대2"]').count() === 1, 'CJ 송장 박스 크기에 대2');
   const [dl] = await Promise.all([page.waitForEvent('download'), page.click('[data-act=pXlsx]')]);
   const f = path.join(OUT, 'cj.xlsx'); await dl.saveAs(f);
   ok(/^CJ택배_\d{4}-\d{2}-\d{2}\.xlsx$/.test(await page.evaluate(() => NAMES[0])) && fs.statSync(f).size > 1500, 'CJ 엑셀 내려받음');

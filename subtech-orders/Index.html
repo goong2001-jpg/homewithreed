@@ -255,7 +255,7 @@ table.mini{width:100%;border-collapse:collapse;font-size:13px}table.mini td{padd
 <?!= inc('Xlsx') ?>
 <?!= inc('Out') ?>
 <script>
-var HTML_VERSION = 'v21';
+var HTML_VERSION = 'v22';
 var S = { orders: [], custs: [], items: [], sender: { name: '써브텍', phone: '', addr: '' }, today: OP.ymd(new Date()), view: 'new', filter: 'wait', carrier: 'CJ', drafts: [], rec: null, pin: '' };
 try { S.pin = localStorage.getItem('so-pin') || ''; } catch (e) {}
 var $ = function (id) { return document.getElementById(id); };
@@ -694,7 +694,7 @@ function renderPrint() {
     if (PSEL[o.id] == null) PSEL[o.id] = !o.printed && !warns(o).length;
     var bx = boxOf(o), fare = S.carrier !== 'CJ';
     var ex = '<div data-box="' + esc(o.id) + '">' + bx.box.map(function (x, k) {
-      return '<div class="box" data-k="' + k + '"><select class="bk"' + (S.carrier === '경동' ? ' style="display:none"' : '') + '>' + [''].concat(OP.TYPES).map(function (t) { return '<option value="' + t + '"' + (x.k === t ? ' selected' : '') + '>' + (t || '크기') + '</option>'; }).join('') + '</select><input type="number" class="bb" min="1" inputmode="numeric" value="' + esc(x.b || 1) + '"><span class="muted">박스</span>' +
+      return '<div class="box" data-k="' + k + '"><select class="bk"' + (S.carrier === '경동' ? ' style="display:none"' : '') + '>' + [''].concat(OP.TYPES, S.carrier === 'CJ' || x.k === '대2' ? ['대2'] : []).map(function (t) { return '<option value="' + t + '"' + (x.k === t ? ' selected' : '') + '>' + (t || '크기') + '</option>'; }).join('') + '</select><input type="number" class="bb" min="1" inputmode="numeric" value="' + esc(x.b || 1) + '"><span class="muted">박스</span>' +
         (fare ? '<input type="number" class="bf fare" inputmode="numeric" placeholder="운임" value="' + esc(x.f || '') + '">' : '') + (k ? '<button class="btn sm ghost danger" data-act="bxDel" data-i="' + esc(o.id) + '" data-k="' + k + '">삭제</button>' : '<button class="btn sm ghost" data-act="bxAdd" data-i="' + esc(o.id) + '">+ 다른 크기</button>') + '</div>'; }).join('') +
       (bx.rec ? '<div class="rec">추천: ' + esc(bx.rec) + ' — 맞는지 확인하세요</div>' : '') + '</div>';
     ex += '<button class="btn sm" data-act="pEdit" data-i="' + esc(o.id) + '" style="margin-top:8px">받는 곳 · 보내는분 고치기</button>';
