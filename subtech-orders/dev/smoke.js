@@ -359,12 +359,29 @@ SV7 O 1000개 명판있슴
       ok(await card.locator('.addbar').count() === 1 && await card.locator('.addchip').count() === 1 && /품목 추가: 추가상사/.test(await lp2.textContent('#toast')), '생산 화면: 추가된 품목 빨간 표시 + 카드 안내 + 알림');
       await card.screenshot({ path: path.join(OUT, '21-line-added.png') });
       await card.locator('[data-w=tagged]').click(); await lp2.waitForFunction(() => LN.orders.some(o => o.cust === '추가상사' && o.tagged));
-      ok(await lp2.locator('.lncard').filter({ hasText: '추가상사' }).locator('.addbar').count() === 0, '다시 준비(송장부착)하면 안내 사라짐'); await lp2.close(); }
+      ok(await lp2.locator('.lncard').filter({ hasText: '추가상사' }).locator('.addbar').count() === 0, '다시 준비(송장부착)하면 안내 사라짐');
+      await lp2.locator('.lncard').filter({ hasText: '추가상사' }).locator('[data-act=lnRaw]').click();
+      const rw = lp2.locator('.lncard').filter({ hasText: '추가상사' }).locator('.raw');
+      ok(await rw.count() === 1 && await rw.locator('.rawadd').count() === 1 && /H7 X 5/.test(await rw.textContent()), '생산 화면: 카톡 원문 보기 (추가 메시지 구분)');
+      await lp2.locator('.lncard').filter({ hasText: '추가상사' }).screenshot({ path: path.join(OUT, '22-line-raw.png') }); await lp2.close(); }
     await p2.fill('#paste', '[김영희] [오후 6:00] 다라전기\nSV7 X 3\n택배'); await p2.click('[data-act=parse]');
     ok(await p2.locator('#drafts .addto').count() === 0, '다른 거래처 보통 발주에는 추가 칸 안 나옴');
     await p2.selectOption('#drafts [data-addto]', '').catch(() => {}); await p2.click('[data-act=draftClear]');
     await p2.fill('#paste', REP.replace('H7     X     20', 'SV7 X 7')); await p2.click('[data-act=parse]'); await p2.selectOption('#drafts [data-addto]', '');
     ok(await p2.locator('#drafts .addto.on').count() === 0 && await p2.evaluate(() => !S.drafts[0]._to), '"새 주문으로 저장" 고르면 따로 저장');
+    // v23: 출하서 한 거래처로 묶기
+    await p2.click('[data-act=draftClear]').catch(() => {});
+    await p2.evaluate(() => new Promise(r => call('saveOrders', { orders: [
+      { cust: '와이코퍼레이션', recv: '김가나', phone: '010-0000-1111', addr: '서울 강남구 가나로 1', items: [{ name: 'STF-7S', sensor: '', qty: 4, unit: '개', note: '' }], carrier: 'CJ', ship: '택배선불', due: S.today },
+      { cust: '허다라', phone: '010-0000-2222', addr: '광주 북구 다라로 2', items: [{ name: 'H7', sensor: '', qty: 1, unit: '개', note: '' }], carrier: 'CJ', ship: '택배선불', due: S.today },
+      { cust: '와이코퍼레이션', recv: '정마바', phone: '010-0000-3333', addr: '부산 중구 마바로 3', items: [{ name: 'STD-13', sensor: '', qty: 2, unit: '개', note: '' }], carrier: 'CJ', ship: '택배선불', due: S.today }] }, x => { mergeOrders(x.orders); r(); })));
+    await p2.click('#nav [data-v=close]'); await p2.waitForFunction(() => document.querySelectorAll('#cList .card').length >= 3);
+    ok(await p2.locator('#cList .bundle').count() === 2 && await p2.evaluate(() => { const c = [...document.querySelectorAll('#cList .card .cust')].map(e => e.textContent); const i = c.indexOf('와이코퍼레이션'); return c[i + 1] === '와이코퍼레이션'; }), '출하서: 같은 거래처는 붙여서 "한 거래처로 묶임" 표시');
+    await p2.evaluate(() => { CSEL = {}; S.orders.filter(o => o.st === '대기' && /와이코퍼레이션|허다라/.test(o.cust)).forEach(o => CSEL[o.id] = true); renderClose(); });
+    p2.removeAllListeners('dialog'); p2.on('dialog', d => d.type() === 'prompt' ? d.accept('1') : d.accept());
+    await p2.click('[data-act=cBundle]'); await p2.waitForFunction(() => !S.orders.some(o => o.cust === '허다라'));
+    ok(await p2.evaluate(() => { const o = S.orders.find(x => x.recv === '허다라'); return o && o.cust === '와이코퍼레이션'; }) && await p2.locator('#cList .bundle').count() === 3, '체크한 것 한 거래처로 묶기 → 허다라 주문이 와이코퍼레이션(받는분 허다라)으로');
+    await p2.screenshot({ path: path.join(OUT, '23-bundle.png'), fullPage: true });
     ok(!e2.length, '오류 없음' + (e2.length ? ': ' + e2.join(' | ') : '')); await p2.close(); }
   await browser.close(); server.close();
   console.log(fail ? `\n실패 ${fail}개` : '\n모두 통과'); process.exit(fail ? 1 : 0);

@@ -272,7 +272,7 @@ ok(rep.sheets[0].merges.some(m => m.join() === '2,2,4,2') && rep.sheets[0].merge
   { const P = api('saveOrders', { orders: [Object.assign({}, B, { id: undefined, due: '2026-11-18' }), Object.assign({}, A, { id: undefined, carrier: '직납', ship: '직납', box: [] })] }).orders, [p1, p2] = P;
     let lb = api('lineBoot');
     const lo = lb.orders.find(o => o.id === p1.id);
-    ok(lb.role === 'line' && lo && !('phone' in lo) && !('addr' in lo) && !('phone2' in lo) && !('senderPhone' in lo) && !('senderAddr' in lo) && !('raw' in lo) && !('msg' in lo) && lo.recv === '김철수' && lo.items.length, '생산 화면 데이터: 받는분 이름만, 전화·주소·원문은 안 보냄');
+    ok(lb.role === 'line' && lo && !('phone' in lo) && !('addr' in lo) && !('phone2' in lo) && !('senderPhone' in lo) && !('senderAddr' in lo) && ('raw' in lo) && !('msg' in lo) && lo.recv === '김철수' && lo.items.length, '생산 화면 데이터: 받는분 이름만, 전화·주소 칸은 안 보냄, 카톡 원문은 보냄 (v23 원문 보기)');
     ok(lb.orders.every(o => o.st === '대기') && lb.orders.every(o => 'box' in o && 'printed' in o), '생산 화면은 대기 주문만, 송장 출력·박스 수 포함 (운송별 건수용)');
     let r = api('lineMark', { id: p1.id, what: 'tagged', on: true, by: '홍길동' }).order;
     ok(r.tagged && r.ready && r.taggedBy === '홍길동' && r.readyBy === '홍길동', '송장부착을 누르면 준비완료도 같이');
@@ -396,6 +396,15 @@ ok(rep.sheets[0].merges.some(m => m.join() === '2,2,4,2') && rep.sheets[0].merge
     ok(/\[추가\] H200WF-W X 50/.test(api('boot').orders.find(o => o.id === o6.id).raw), '원문에 추가 메시지 남김');
     api('setStatus', { ids: [o6.id], st: '출고완료' }); throws(() => api('addToOrders', { adds: [{ id: o6.id, items: [{ name: 'A', qty: 1 }] }] }), '출고완료 주문에는 더하지 않음');
     api('deleteOrders', { ids: [o6.id] }); }
+  console.log('13e) v23: 출하서 한 거래처로 묶기');
+  { const mk = (c, r) => api('saveOrders', { orders: [Object.assign({}, B, { id: undefined, cust: c, recv: r, memo: '', items: [{ name: 'SV7', sensor: '', qty: 1, unit: '', note: '' }] })] }).orders[0];
+    const a1 = mk('와이코퍼레이션', '김가나'), a2 = mk('이다라', ''), a3 = mk('마바상사', '박마바');
+    const r = api('bundleCust', { ids: [a1.id, a2.id, a3.id], cust: '와이코퍼레이션' }).orders;
+    ok(r.every(o => o.cust === '와이코퍼레이션') && r[1].recv === '이다라' && r[2].recv === '박마바' && r[2].memo === '원래 거래처 마바상사', '묶기: 거래처 통일, 원래 이름은 받는분(없으면)·적요(있으면)');
+    const rep = OUT.report({ date: '2026-11-23', shipped: r, pending: [] }, OP.isAcc);
+    ok(rep.sheets[0].rows.filter(x => x && x[2] && x[2].v === '와이코퍼레이션').length === 1, '출하서 엑셀: 거래처 칸 한 번 (한 번호로 묶임)');
+    throws(() => api('bundleCust', { ids: [a1.id], cust: 'x' }), '1건은 묶지 않음');
+    api('deleteOrders', { ids: [a1.id, a2.id, a3.id] }); }
   { const o = OP.parseOrder('가나테크\nSV7 X 10\n차량출고'); ok(o.carrier === '직납' && o.mode === '차량' && o.shipRaw === '차량출고', '"차량출고" → 직납(차량), 출하서 표기 차량출고'); }
 
   console.log('14) 템플릿·버전');

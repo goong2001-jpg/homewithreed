@@ -4,7 +4,7 @@
  *   · 품목마스터 = 읽기만   · 거래로그·위치도 등 재고앱 탭 = 절대 건드리지 않음
  * 화면(Index.html)은 api(pin, fn, arg) 하나만 부른다.
  */
-var APP_VERSION = 'v22';
+var APP_VERSION = 'v23';
 var DUE_MARK = '(원래 예정: ';
 var SS_ID = '1ZsMIBsYPHO5bPx0tuvyx15OPq9ljmZ_vY-1C_jF4LiI';
 var TZ = 'Asia/Seoul';
@@ -90,7 +90,7 @@ function api(pin, fn, arg) {
   return API[fn](arg || {}, set, role);
 }
 // 생산 화면에 보내는 주문 모양: 받는분은 이름만(v9, 거래처명(받는분) 표시용), 전화·주소·보내는분·원문은 빼고 생산에 필요한 것만
-function lineSlim_(o) { var x = {}; ['id', 'at', 'due', 'cust', 'recv', 'items', 'memo', 'ship', 'carrier', 'printed', 'box', 'ready', 'readyBy', 'tagged', 'taggedBy', 'itemReady', 'mode', 'parent', 'st'].forEach(function (k) { x[k] = o[k]; }); return x; }
+function lineSlim_(o) { var x = {}; ['id', 'at', 'due', 'cust', 'recv', 'items', 'memo', 'ship', 'carrier', 'printed', 'box', 'ready', 'readyBy', 'tagged', 'taggedBy', 'itemReady', 'mode', 'parent', 'st', 'who', 'raw'].forEach(function (k) { x[k] = o[k]; }); return x; }
 var API = {
   boot: function (a, set) {
     var items = [];
@@ -136,6 +136,18 @@ var API = {
       });
       return { orders: out, warn: warn };
     });
+  },
+
+  // v23: 출하서에서 체크한 주문을 한 거래처로 묶기 {ids, cust} — 출하서 엑셀은 같은 거래처를 한 번호(직송 1, 2 …)로 묶음
+  //  · 거래처명이 다른 주문은 거래처를 바꾸고, 받는분이 비어 있으면 원래 거래처명을 받는분으로 (직송 받는 곳이 거래처로 들어간 경우)
+  bundleCust: function (a) {
+    var cust = String(a.cust || '').trim(); if (!cust || cust.length > 60) throw new Error('거래처명을 넣으세요');
+    if (!a.ids || a.ids.length < 2) throw new Error('2건 이상 체크하세요');
+    return lock_(function () { return { orders: patch_(a.ids, function (o) {
+      if (o.st !== '대기') throw new Error(o.cust + ': 대기 중인 주문만 묶을 수 있습니다');
+      if (nz_(o.cust) === nz_(cust)) return;
+      if (!o.recv) o.recv = o.cust; else o.memo = ['원래 거래처 ' + o.cust, o.memo].filter(Boolean).join(' / ');
+      o.cust = cust; }) }; });
   },
 
   // 상태 바꾸기: {ids, st:'대기'|'출고완료'|'취소', shipped:'yyyy-MM-dd'}

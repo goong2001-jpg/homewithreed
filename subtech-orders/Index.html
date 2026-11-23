@@ -98,6 +98,12 @@ table.mini{width:100%;border-collapse:collapse;font-size:13px}table.mini td{padd
 .addchip{display:inline-block;background:#c0392b;color:#fff;font-size:11px;font-weight:700;border-radius:4px;padding:1px 5px;margin-right:6px;vertical-align:2px}
 .lncard.added{outline:3px solid #c0392b;outline-offset:-1px}
 .addbar{background:#fdecea;color:#a12a1d;font-weight:700;font-size:14px;border-radius:6px;padding:8px 10px;margin:6px 0}
+.bundle{margin-top:6px;font-size:12px;color:#5b4a8a;background:#f2effa;border-radius:6px;padding:4px 8px;display:inline-block}
+.rawbtn{margin-top:8px;width:100%;min-height:40px;border:1px dashed var(--line);border-radius:8px;background:#fff;font-size:14px;font-weight:600;color:var(--sub)}
+.raw{margin-top:6px;white-space:pre-wrap;font-size:14px;line-height:1.55;background:#faf7f0;border:1px solid var(--line);border-radius:8px;padding:10px;word-break:break-all}
+.raw mark{background:#ffe08a;color:inherit;border-radius:3px;padding:0 2px}
+.rawhd{font-size:12px;color:var(--sub);margin-bottom:6px}
+.rawadd{margin:8px 0 4px;padding-top:6px;border-top:2px dashed #c0392b;color:#a12a1d;font-size:12px;font-weight:700}
 .addto{margin-top:8px;padding:8px 10px;border:1px dashed var(--line);border-radius:8px;background:#fff;font-size:13px;display:flex;flex-direction:column;gap:6px}
 .addto.on{border:1.5px solid #2f7d4a;background:#eef7f0}
 .addto select{width:100%;font-size:14px;padding:8px}
@@ -255,7 +261,7 @@ table.mini{width:100%;border-collapse:collapse;font-size:13px}table.mini td{padd
 <?!= inc('Xlsx') ?>
 <?!= inc('Out') ?>
 <script>
-var HTML_VERSION = 'v22';
+var HTML_VERSION = 'v23';
 var S = { orders: [], custs: [], items: [], sender: { name: '써브텍', phone: '', addr: '' }, today: OP.ymd(new Date()), view: 'new', filter: 'wait', carrier: 'CJ', drafts: [], rec: null, pin: '' };
 try { S.pin = localStorage.getItem('so-pin') || ''; } catch (e) {}
 var $ = function (id) { return document.getElementById(id); };
@@ -723,6 +729,24 @@ function closeFuture(o, d) { return isDate(o.due) && o.due > d; }   // 고른 �
 function closeChecked(o, d, lineUsed) { return !!CSEL[o.id]; }   // v15: 자동 체크 없음 — 담당자가 직접 체크해야 출고 처리됨
 function closeLineUsed() { return S.orders.some(function (o) { return o.st === '대기' && (o.ready || o.tagged); }); }
 var CGR = [];   // 출하서 대기 묶음별 주문 ID (묶음 모두 체크용)
+// v23: 체크한 주문을 한 거래처로 묶기 (직송 건을 각각 등록·송장 출력한 뒤 출하서에서 한 거래처로)
+function cBundle() {
+  var d = $('cDate').value || S.today, lu = closeLineUsed(), L = S.orders.filter(function (o) { return o.st === '대기' && closeChecked(o, d, lu); });
+  if (L.length < 2) { notice('묶을 주문을 2건 이상 체크하세요', 1); return; }
+  var names = [], n = {}; L.forEach(function (o) { var k = OP.norm(o.cust); if (!(k in n)) { n[k] = 0; names.push(o.cust); } n[k]++; });
+  names.sort(function (a, b) { return n[OP.norm(b)] - n[OP.norm(a)]; });
+  if (names.length === 1) { notice('이미 모두 ' + names[0] + ' — 출하서에서 한 거래처로 묶입니다'); return; }
+  var v = prompt('체크한 ' + L.length + '건을 어느 거래처로 묶을까요? (번호 또는 거래처명)\n' + names.map(function (x, k) { return (k + 1) + '. ' + x + ' (' + n[OP.norm(x)] + '건)'; }).join('\n') + '\n\n거래처명이 바뀌는 주문은 원래 이름이 받는분으로 들어갑니다 (받는분이 있으면 적요에).', '1');
+  if (v == null) return; v = v.trim(); var cust = /^\d+$/.test(v) ? names[+v - 1] : v; if (!cust) { notice('번호를 다시 확인하세요', 1); return; }
+  call('bundleCust', { ids: L.map(function (o) { return o.id; }), cust: cust }, function (r) { mergeOrders(r.orders); notice(L.length + '건을 ' + cust + '(으)로 묶었습니다'); render(); });
+}
+// v23: 생산 화면 원문 보기 — 작업 조건 낱말 강조, [추가] 메시지는 구분선
+var RAWW = /(명판|스티커|프로그램|화이트|블랙|실버|색상|무센서|센서|케이스|포장|박스|단위|급함|급해|먼저|빨리|불량|교체|AS|에이에스)/g;
+function rawHTML(o) {
+  return String(o.raw || '').split(/\n*\[추가\] /).map(function (part, k) {
+    return (k ? '<div class="rawadd">➕ 나중에 추가된 메시지</div>' : '') + esc(part.trim()).replace(RAWW, '<mark>$1</mark>');
+  }).join('');
+}
 function renderClose() {
   var lineUsed = closeLineUsed();
   var d = $('cDate').value || S.today, wait = S.orders.filter(function (o) { return o.st === '대기'; }), done = S.orders.filter(function (o) { return o.st === '출고완료' && o.shipped === d; });
@@ -732,14 +756,19 @@ function renderClose() {
   var h = (late.length ? '<div class="today" style="border-color:#E2B04A;background:#FFF8E6"><b>⚠️ 출고 처리 안 된 주문 ' + late.length + '건</b> <span class="muted">— 지난 날짜에 송장부착(출고준비)까지 됐는데 아직 대기입니다. 실제로 나갔으면 그 날짜로 출고 처리하세요.</span><div class="row" style="margin-top:6px">' +
     Object.keys(lateBy).sort().map(function (t) { return '<button class="btn sm" data-act="cLate" data-i="' + t + '">' + esc(OUT.md(t)) + ' 송장부착 ' + lateBy[t].length + '건 → 그 날짜로 체크</button>'; }).join('') + '</div></div>' : '') + '<div class="today" id="cSum"></div>';
   if (done.length) h += '<div class="sec">이미 출고완료 ' + done.length + '건</div>' + done.map(function (o) { return cardHTML(o, { key: o.id }); }).join('');
-  h += '<div class="row" style="margin:16px 0 4px"><b class="grow">대기 중 ' + wait.length + '건</b>' + (wait.length ? '<button class="btn sm" data-act="cQuick" data-i="tag">송장부착된 것 체크</button><button class="btn sm" data-act="cQuick" data-i="print">오늘 송장 뽑은 것 체크</button><button class="btn sm" data-act="cAll" data-i="1">전체 선택</button><button class="btn sm" data-act="cAll" data-i="0">전체 해제</button>' : '') + '</div>' +
+  h += '<div class="row" style="margin:16px 0 4px;flex-wrap:wrap"><b class="grow" style="white-space:nowrap">대기 중 ' + wait.length + '건</b>' + (wait.length ? '<button class="btn sm" data-act="cQuick" data-i="tag">송장부착된 것 체크</button><button class="btn sm" data-act="cQuick" data-i="print">오늘 송장 뽑은 것 체크</button><button class="btn sm" data-act="cAll" data-i="1">전체 선택</button><button class="btn sm" data-act="cAll" data-i="0">전체 해제</button><button class="btn sm" data-act="cBundle">체크한 것 한 거래처로 묶기</button>' : '') + '</div>' +
     '<p class="muted" style="margin:0 0 6px">다 나간 것은 체크, 일부만 나갔거나 날짜가 다르면 버튼. 출고 예정별로 묶여 있고, 출고 예정이 고른 날짜보다 뒤인 주문은 전체 선택에서 빠집니다.</p>';
+  // v23: 같은 출고 예정 안에서 같은 거래처는 붙여서 보여줌 (출하서 엑셀에서 한 번호로 묶이는 것)
+  var ck = function (o) { return dueGroup(o) + '|' + OP.norm(o.cust); }, first = {}, cnt = {};
+  wait.forEach(function (o, i) { var k = ck(o); if (!(k in first)) first[k] = i; cnt[k] = (cnt[k] || 0) + 1; });
+  wait = wait.map(function (o, i) { return [o, i]; }).sort(function (a, b) { var ga = dueGroup(a[0]), gb = dueGroup(b[0]); if (ga !== gb) return a[1] - b[1]; return (first[ck(a[0])] - first[ck(b[0])]) || (a[1] - b[1]); }).map(function (x) { return x[0]; });
   CGR = []; var last = null;
   wait.forEach(function (o) {
     var g = dueGroup(o);
     if (g !== last) { CGR.push([]); var n = wait.filter(function (x) { return dueGroup(x) === g; }).length; h += '<div class="grp row"><span class="grow">' + esc(g) + ' ' + n + '건</span><button class="btn sm ghost" data-act="cGrp" data-i="' + (CGR.length - 1) + '">이 묶음 모두 체크</button></div>'; last = g; }
     CGR[CGR.length - 1].push(o.id);
-    h += cardHTML(o, { key: o.id, check: closeChecked(o, d, lineUsed), act: 'none', extra: '<div style="margin-top:8px"><button class="btn sm" data-act="ship" data-i="' + esc(o.id) + '">일부 출고 · 다른 날짜</button></div>' });
+    var nb = cnt[ck(o)];
+    h += cardHTML(o, { key: o.id, check: closeChecked(o, d, lineUsed), act: 'none', extra: (nb > 1 ? '<div class="bundle">🔗 ' + esc(o.cust) + ' ' + nb + '건 — 출하서에서 한 거래처(직송 1, 2 …)로 묶임</div>' : '') + '<div style="margin-top:8px"><button class="btn sm" data-act="ship" data-i="' + esc(o.id) + '">일부 출고 · 다른 날짜</button></div>' });
   });
   if (!wait.length) h += '<p class="muted">대기 중인 주문이 없습니다.</p>';
   $('cList').innerHTML = h; closeSum();
@@ -932,6 +961,8 @@ document.addEventListener('click', function (ev) {
   else if (a === 'dayPreview') { var dp = $('cDate').value || S.today, pid = S.orders.filter(function (o) { return o.st === '대기' && CSEL[o.id]; }).map(function (o) { return o.id; });
     call('dayPreview', { date: dp, ids: pid }, function (r) { reportFile(r.report); notice('확인용 출하서를 받았습니다 (주문은 그대로입니다)'); }); }
   else if (a === 'cLate') { $('cDate').value = i; CSEL = {}; S.orders.forEach(function (o) { if (o.st === '대기' && String(o.tagged).slice(0, 10) === i) CSEL[o.id] = true; }); renderClose(); notice(OUT.md(i) + ' 날짜로 바꾸고 그날 송장부착된 것을 체크했습니다 — 확인 후 출고 처리하세요'); }
+  else if (a === 'cBundle') cBundle();
+  else if (a === 'lnRaw') { LN.raw[i] = !LN.raw[i]; renderLine(); }
   else if (a === 'cAll') { var dA = $('cDate').value || S.today, skip = 0; S.orders.forEach(function (o) { if (o.st !== '대기') return; if (i === '1' && closeFuture(o, dA)) { CSEL[o.id] = false; skip++; return; } CSEL[o.id] = i === '1'; }); renderClose(); if (skip) notice('출고 예정이 ' + OUT.md(dA) + ' 뒤인 ' + skip + '건은 빼고 체크했습니다'); }
   else if (a === 'cGrp') { var gi = CGR[+i] || [], dd = $('cDate').value || S.today, lu2 = closeLineUsed(), allOn = gi.every(function (id) { return closeChecked(byId(id), dd, lu2); }); gi.forEach(function (id) { CSEL[id] = !allOn; }); renderClose(); }
   else if (a === 'lOld') { var qq = $('q').value.trim(); call('searchOld', { q: qq }, function (r) { mergeOrders(r.orders); notice(r.orders.length ? '오래된 주문 ' + r.orders.length + '건을 불러왔습니다' + (r.more ? ' (앞의 100건만)' : '') : '더 오래된 주문 중에는 없습니다'); if (r.orders.length && S.filter === 'wait') S.filter = 'all'; renderList(); }); }
@@ -958,7 +989,7 @@ setInterval(function () { if (document.visibilityState === 'visible') checkVer()
 document.addEventListener('visibilitychange', function () { if (document.visibilityState === 'visible' && Date.now() - VER_AT > 60000) checkVer(); });
 
 /* ---------- 생산 화면 (?view=line) ---------- */
-var LN = { tab: 'today', orders: [], at: 0, name: '', car: '' };
+var LN = { tab: 'today', orders: [], at: 0, name: '', car: '', raw: {} };
 try { LN.name = localStorage.getItem('so-name') || ''; } catch (e) {}
 function renderPinState() { var e = $('pinState'); if (!e) return;
   e.innerHTML = '사무실 암호: <b>' + (S.pinOn ? '켜짐' : '꺼짐') + '</b> · 생산 암호: <b>' + (S.linePinOn ? '켜짐' : '꺼짐') + '</b>' + (!S.pinOn ? '<br>⚠️ 사무실 암호가 꺼져 있으면 생산 암호와 상관없이 주소만 알면 누구나 모든 기능을 쓸 수 있습니다.' : ''); }
@@ -1017,6 +1048,7 @@ function lnCard(o) {
   return '<div class="lncard s' + st + ' ' + carClass(o.carrier) + (addN ? ' added' : '') + '"><div class="row"><div class="cu grow">' + esc(lnName(o)) + '</div><span class="cbadge">' + esc(carLabel(o)) + '</span></div>' +
     (addN ? '<div class="addbar">➕ 나중에 품목 ' + addN + '개가 추가됐습니다 — 다시 준비해 주세요</div>' : '') +
     '<div class="it">' + it + '</div>' + (o.memo ? '<div class="muted">' + esc(o.memo) + '</div>' : '') +
+    (o.raw ? '<button class="rawbtn" data-act="lnRaw" data-i="' + esc(o.id) + '">' + (LN.raw[o.id] ? '▲ 원문 닫기' : '💬 카톡 원문 보기') + '</button>' + (LN.raw[o.id] ? '<div class="raw"><div class="rawhd">' + esc([o.at ? OUT.md(String(o.at).slice(0, 10)) + ' ' + String(o.at).slice(11, 16) : '', o.who ? o.who + ' 발주' : ''].filter(Boolean).join(' · ')) + '</div>' + rawHTML(o) + '</div>' : '') : '') +
     '<div class="meta" style="margin-top:6px">' + (isDate(o.due) ? '<span class="tag">' + esc(o.due <= S.today ? '오늘' + (o.due < S.today ? ' (' + OUT.md(o.due) + ' 예정)' : '') : OUT.md(o.due)) + '</span>' : '<span class="tag">' + esc(o.due || '날짜 미정') + '</span>') + (o.parent ? '<span class="tag warn">잔량</span>' : '') + (o.printed && !nl ? '<span class="tag ok">송장출력 ✓</span>' : '') + '</div>' +
     (o.ready || o.tagged ? '<div class="who">' + (o.ready ? '준비완료 ' + esc(when(o.ready)) + (o.readyBy ? ' ' + esc(o.readyBy) : '') : '') + (o.tagged ? ' · ' + (nl ? '출고준비 ' : '송장부착 ') + esc(when(o.tagged)) + (o.taggedBy ? ' ' + esc(o.taggedBy) : '') : '') + '</div>' : '') +
     '<div class="lnbtns"><button data-act="lnMark" data-i="' + esc(o.id) + '" data-w="ready"' + (o.ready ? ' class="on"' : '') + '>' + (o.ready ? '✓ ' : '') + '준비완료</button>' +
