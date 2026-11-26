@@ -318,7 +318,48 @@ var OP = (function () {
     return { box: box, how: how };
   }
 
-  return { splitMessages: splitMessages, parseOrder: parseOrder, itemParse: itemParse, expandItem: expandItem, learnMaps: learnMaps, shipParse: shipParse, shipLabel: shipLabel, findCust: findCust, norm: norm,
+  /* ---------- 업체별 특이사항 (v24) ---------- */
+  // 10가지만: 명판·상호스티커·날짜스티커·스티커·프로그램·무센서·색상·포장·설명서·동봉
+  var SPECS = [['명판', /명판/], ['상호스티커', /상호\s*스티[커카]/], ['날짜스티커', /날짜\s*스티[커카]|뒤\s*스티[커카]|제조\s*일자/], ['스티커', /스티[커카]/], ['프로그램', /프로그램|프로그래밍/],
+    ['무센서', /무\s*센서/], ['색상', /화이트|블랙|검정|실버|흰색|그레이|골드/], ['포장', /포장|낱개|소박스|한\s*박스로/], ['설명서', /설명서|매뉴얼/], ['동봉', /동봉/]];
+  var SPEC_NEG = /없|필요\s*없|빼|제외|안\s*붙|[XxＸ](?![A-Za-z0-9])/;
+  // 글에서 특이사항 칩 → [{k:항목, t:원문 조각(짧게), neg:'없음' 표시}]
+  function specials(text) {
+    var out = [], seen = {};
+    String(text || '').split('\n').forEach(function (ln) {
+      ln = sq(ln); if (!ln || /^\d{4}년 \d{1,2}월|^\[.+\] \[(오전|오후)/.test(ln)) return;
+      SPECS.forEach(function (sp) {
+        var k = sp[0], m = ln.match(sp[1]); if (!m || seen[k]) return;
+        if (k === '스티커' && (/상호\s*스티[커카]|날짜\s*스티[커카]|뒤\s*스티[커카]/.test(ln))) return;
+        var at = m.index, frag = ln.slice(Math.max(0, at - 8), at + 16).replace(/^\S*\s/, function (x) { return at > 8 ? '' : x; }).trim();
+        var after = ln.slice(at + m[0].length, at + m[0].length + 6), neg = k !== '무센서' && SPEC_NEG.test(after) && !/있/.test(after);
+        seen[k] = 1; out.push({ k: k, t: frag.slice(0, 24), neg: neg });
+      });
+    });
+    return out;
+  }
+  // 카톡 대화 파일 → 거래처별 최근 발주 20건의 특이사항 (사무실이 '특이사항 학습'으로 넣음)
+  function learnSpecs(text, since) {
+    var C = {};
+    splitMessages(text).forEach(function (x) {
+      if (since && x.date && x.date < since) return;
+      var o = parseOrder(x.body, { today: x.date || ymd(new Date()) }); if (!o.isOrder || !o.cust || o.cust.length > 20) return;
+      var k = norm(o.cust); if (!k) return;
+      var c = C[k] || (C[k] = { cust: o.cust, hist: [], ex: {}, last: '' }), sp = specials(x.body).filter(function (s) { return !s.neg; });
+      c.cust = o.cust; c.last = x.date || c.last; c.hist.push(sp.map(function (s) { return s.k; })); if (c.hist.length > 20) c.hist.shift();
+      sp.forEach(function (s) { c.ex[s.k] = s.t; });
+    });
+    return Object.keys(C).map(function (k) { return C[k]; }).filter(function (c) { return c.hist.some(function (h) { return h.length; }); });
+  }
+  // 평소 조건: 최근 발주 4건 이상, 그중 50% 이상에 나온 항목
+  function usual(prof) {
+    if (!prof || !prof.hist || prof.hist.length < 4) return [];
+    var n = {}, L = prof.hist.length, off = prof.off || [];
+    prof.hist.forEach(function (h) { h.forEach(function (k) { n[k] = (n[k] || 0) + 1; }); });
+    return Object.keys(n).filter(function (k) { return n[k] / L >= 0.5 && off.indexOf(k) < 0; }).map(function (k) { return { k: k, n: n[k], of: L, t: (prof.ex || {})[k] || k }; });
+  }
+
+  return { specials: specials, learnSpecs: learnSpecs, usual: usual, SPECS: SPECS.map(function (s) { return s[0]; }), splitMessages: splitMessages, parseOrder: parseOrder, itemParse: itemParse, expandItem: expandItem, learnMaps: learnMaps, shipParse: shipParse, shipLabel: shipLabel, findCust: findCust, norm: norm,
     fmtPhone: fmtPhone, isAcc: isAcc, buildRec: buildRec, suggest: suggest, itemsOfText: itemsOfText, ymd: ymd, TYPES: TYPES };
 })();
 if (typeof module !== 'undefined') module.exports = OP;

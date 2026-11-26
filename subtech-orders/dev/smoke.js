@@ -383,6 +383,32 @@ SV7 O 1000개 명판있슴
     ok(await p2.evaluate(() => { const o = S.orders.find(x => x.recv === '허다라'); return o && o.cust === '와이코퍼레이션'; }) && await p2.locator('#cList .bundle').count() === 3, '체크한 것 한 거래처로 묶기 → 허다라 주문이 와이코퍼레이션(받는분 허다라)으로');
     await p2.screenshot({ path: path.join(OUT, '23-bundle.png'), fullPage: true });
     ok(!e2.length, '오류 없음' + (e2.length ? ': ' + e2.join(' | ') : '')); await p2.close(); }
+  // v24: 업체별 특이사항 — 사무실 평소 조건 경고 · 생산 작업 전 확인
+  { const p3 = await browser.newPage({ viewport: { width: 420, height: 900 } }); const e3 = [], dl = []; p3.on('pageerror', e => e3.push(e.message)); p3.on('dialog', d => { dl.push(d.message()); d.accept(d.type() === 'prompt' ? '홍길동' : undefined); });
+    await p3.goto(URL); await p3.waitForFunction(() => document.getElementById('st').textContent === '');
+    const chat = ['2026년 11월 1일 오전 9:00, 홍 : 가나하우징\nSV7 X 10 명판있음\n택배', '2026년 11월 2일 오전 9:00, 홍 : 가나하우징\nSV7 X 20 명판있음\n택배', '2026년 11월 3일 오전 9:00, 홍 : 가나하우징\nSV7 X 30 명판있음\n택배', '2026년 11월 4일 오전 9:00, 홍 : 가나하우징\nH7 X 5\n택배'].join('\n');
+    await p3.click('#nav [data-v=more]');
+    await p3.setInputFiles('#spLearn', { name: '카톡.txt', mimeType: 'text/plain', buffer: Buffer.from(chat) });
+    await p3.waitForFunction(() => /평소 조건이 있는 거래처 1곳/.test(document.getElementById('spMsg').textContent));
+    ok(/가나하우징/.test(await p3.textContent('#spList')) && /명판 3\/4/.test(await p3.textContent('#spList')), '더보기: 카톡 대화 파일로 특이사항 배우기 → 가나하우징 평소 명판 3/4');
+    await p3.click('#nav [data-v=new]'); await p3.fill('#paste', '[홍길동] [오전 11:06] 가나하우징\nSTT-1.3 60\n스티커있음, 프로그램 있음\n택배'); await p3.click('[data-act=parse]');
+    const c = p3.locator('#drafts .card').first();
+    ok(/⚠ 스티커 · 프로그램/.test(await c.locator('.spl').textContent()) && /평소 명판\(3\/4\)/.test(await c.locator('.usual').textContent()), '나눈 결과: 이번 특이사항 한 줄 + "평소 명판 — 이번 발주엔 없음" 경고');
+    await p3.screenshot({ path: path.join(OUT, '24-usual.png'), fullPage: true });
+    await p3.click('[data-act=draftSave]'); await p3.waitForFunction(() => S.orders.length === 1);
+    ok(dl.some(m => /평소 조건을 확인 안 한 주문 1건/.test(m)) && await p3.evaluate(() => S.orders[0].spec.map(p => p.k).join()) === '스티커,프로그램,명판', '확인 안 하고 저장 → 한 번 더 물어봄, 확인하면 평소 명판도 넣고 저장');
+    const lp = await browser.newPage({ viewport: { width: 420, height: 900 } }); const ld = []; lp.on('dialog', d => { ld.push(d.message()); d.accept(d.type() === 'prompt' ? '홍길동' : undefined); });
+    await lp.goto(URL + '?view=line'); await lp.waitForFunction(() => S.role === 'line' && document.getElementById('lnSt').textContent === '');
+    await lp.evaluate(() => new Promise(r => call('saveOrders', { orders: [{ cust: '특이상사', items: [{ name: 'SV7', sensor: 'X', qty: 10, unit: '', note: '' }, { name: 'H7', sensor: 'X', qty: 5, unit: '', note: '' }], carrier: 'CJ', ship: '택배선불', due: S.today, spec: [{ k: '명판', t: '명판있음' }, { k: '날짜스티커', t: '뒤 스티커 12월' }, { k: '프로그램', t: '1도 프로그램' }, { k: '포장', t: '개별포장' }] }] }, () => { lineLoad(true); r(); })));
+    await lp.waitForFunction(() => LN.orders.some(o => o.cust === '특이상사'));
+    const card = () => lp.locator('.lncard').filter({ hasText: '특이상사' });
+    ok(/⚠ 명판 · 날짜스티커 · 프로그램 \+1/.test(await card().locator('.lnspec').textContent()), '생산 카드: 특이사항 한 줄 (3개 + "+1")');
+    await card().screenshot({ path: path.join(OUT, '25-line-spec.png') });
+    await card().locator('.irow').first().click(); await lp.waitForFunction(() => LN.orders.some(o => o.cust === '특이상사' && o.specOk));
+    ok(ld.some(m => /작업 전 확인 — 특이상사[^]*뒤 스티커 12월[^]*개별포장/.test(m)), '첫 작업(품목 체크) 때 작업 전 확인 팝업 한 번');
+    const n0 = ld.length; await card().locator('[data-w=tagged]').click(); await lp.waitForFunction(() => LN.orders.some(o => o.cust === '특이상사' && o.tagged));
+    ok(ld.length === n0 && /✓ 명판/.test(await card().locator('.lnspec').textContent()), '확인한 뒤에는 다시 안 물어봄, 초록 ✓ 표시');
+    ok(!e3.length, '오류 없음' + (e3.length ? ': ' + e3.join(' | ') : '')); await p3.close(); await lp.close(); }
   await browser.close(); server.close();
   console.log(fail ? `\n실패 ${fail}개` : '\n모두 통과'); process.exit(fail ? 1 : 0);
 })().catch(e => { console.error(e); process.exit(1); });

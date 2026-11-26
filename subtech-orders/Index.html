@@ -104,6 +104,14 @@ table.mini{width:100%;border-collapse:collapse;font-size:13px}table.mini td{padd
 .raw mark{background:#ffe08a;color:inherit;border-radius:3px;padding:0 2px}
 .rawhd{font-size:12px;color:var(--sub);margin-bottom:6px}
 .rawadd{margin:8px 0 4px;padding-top:6px;border-top:2px dashed #c0392b;color:#a12a1d;font-size:12px;font-weight:700}
+.spl{margin-top:3px;font-size:12px;color:#8a5a00;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:100%}
+.usual{margin-top:8px;padding:8px 10px;border:1.5px solid #E2B04A;background:#FFF8E6;border-radius:8px;font-size:13px}
+.lnspec{margin:4px 0 2px;padding:6px 10px;border-radius:8px;background:#FFF3CD;color:#7a4b00;font-weight:700;font-size:15px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.lnspec.ok{background:#E3F2E6;color:#256A35}
+.sprow{padding:6px 0;border-bottom:1px solid var(--line);font-size:13px}
+.sprow .chip{margin:2px 4px 2px 0;padding:3px 8px;border-radius:12px;border:1px solid var(--line);background:#fff;font-size:12px}
+.sprow .chip.on{background:#FFF3CD;border-color:#E2B04A}
+.sprow .chip.off{text-decoration:line-through;color:#999}
 .addto{margin-top:8px;padding:8px 10px;border:1px dashed var(--line);border-radius:8px;background:#fff;font-size:13px;display:flex;flex-direction:column;gap:6px}
 .addto.on{border:1.5px solid #2f7d4a;background:#eef7f0}
 .addto select{width:100%;font-size:14px;padding:8px}
@@ -226,6 +234,10 @@ table.mini{width:100%;border-collapse:collapse;font-size:13px}table.mini td{padd
       <h2>거래처 주소록</h2>
       <div class="row"><input type="text" id="cq" class="grow" placeholder="거래처 이름 검색"><button class="btn" data-act="custNew">추가</button></div>
       <div id="custs" style="margin-top:10px"></div>
+      <div class="sec">업체별 특이사항 (명판·스티커·프로그램 …)</div>
+      <div class="card"><p class="muted" style="margin:0 0 8px">거래처마다 최근 발주 20건 중 절반 넘게 나온 조건을 "평소 조건"으로 알려줍니다. 새 주문을 저장할 때마다 저절로 배웁니다. 카톡 대화 내보내기 파일(.txt)을 고르면 최근 2년 발주에서 한 번에 배웁니다.</p>
+        <input type="file" id="spLearn"><div id="spMsg" class="muted" style="margin-top:8px"></div>
+        <input type="text" id="spQ" placeholder="거래처 검색" style="margin-top:10px;width:100%"><div id="spList" style="margin-top:8px"></div></div>
       <div class="sec">옛 엑셀 가져오기</div>
       <div class="card"><p class="muted" style="margin:0 0 8px">CJ·경동·대신 엑셀 파일을 고르면 주소록과 옛 송장 기록(박스 추천에 씀)을 가져옵니다. 같은 파일을 다시 넣어도 겹치지 않습니다.</p>
         <input type="file" id="imp" accept=".xlsx" multiple><div id="impMsg" class="muted" style="margin-top:8px"></div></div>
@@ -261,8 +273,8 @@ table.mini{width:100%;border-collapse:collapse;font-size:13px}table.mini td{padd
 <?!= inc('Xlsx') ?>
 <?!= inc('Out') ?>
 <script>
-var HTML_VERSION = 'v23';
-var S = { orders: [], custs: [], items: [], sender: { name: '써브텍', phone: '', addr: '' }, today: OP.ymd(new Date()), view: 'new', filter: 'wait', carrier: 'CJ', drafts: [], rec: null, pin: '' };
+var HTML_VERSION = 'v24';
+var S = { orders: [], custs: [], specs: [], items: [], sender: { name: '써브텍', phone: '', addr: '' }, today: OP.ymd(new Date()), view: 'new', filter: 'wait', carrier: 'CJ', drafts: [], rec: null, pin: '' };
 try { S.pin = localStorage.getItem('so-pin') || ''; } catch (e) {}
 var $ = function (id) { return document.getElementById(id); };
 function esc(s) { return String(s == null ? '' : s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;'); }
@@ -284,7 +296,7 @@ function boot() {
   call('boot', {}, function (r) {
     S.role = 'office'; S.pinOn = r.pinOn; S.linePinOn = r.linePinOn; renderPinState();
     setTimeout(function () { var lt = (r.orders || []).filter(function (o) { return o.st === '대기' && o.tagged && String(o.tagged).slice(0, 10) < r.today; }).length; if (lt) notice('⚠️ 지난 날짜에 송장부착됐는데 출고 처리 안 된 주문 ' + lt + '건 — 출하서에서 확인하세요'); }, 1500);
-    S.orders = r.orders; S.custs = r.custs; S.items = r.items; S.sender = r.sender; S.today = r.today; S.histCount = r.histCount; S.addrHist = r.addrHist || {}; S.learn = r.learn || []; $('mMonth').value = S.today.slice(0, 7);
+    S.orders = r.orders; S.custs = r.custs; S.items = r.items; S.sender = r.sender; S.today = r.today; S.histCount = r.histCount; S.addrHist = r.addrHist || {}; S.learn = r.learn || []; setSpecs(r.specs); $('mMonth').value = S.today.slice(0, 7);
     if (!S.drafts.length) { try { var kd = JSON.parse(localStorage.getItem('so-drafts') || '[]'); if (kd.length) { S.drafts = kd; notice('저장 안 한 나눈 결과 ' + kd.length + '건을 다시 불러왔습니다'); } } catch (e) {} }
     $('ver').textContent = HTML_VERSION + (r.version !== HTML_VERSION ? ' (서버 ' + r.version + ' — 버전 불일치, 새로고침 해보세요)' : '');
     $('cDate').value = S.today; render(); status('');
@@ -343,13 +355,13 @@ function iFull(i) { return i.qty === '' || i.qty == null ? 1 : +i.qty; }
 function rCount(o) { var m = rMap(o), done = 0; (o.items || []).forEach(function (i, k) { if (m[k] && m[k].q >= iFull(i)) done++; }); return { m: m, done: done, any: Object.keys(m).length, n: (o.items || []).length }; }
 function lineTags(o) { if (o.st !== '대기') return ''; var noLabel = /^(직납|방문|퀵)$/.test(o.carrier || '');
   var rc = rCount(o), ad = (o.items || []).filter(function (i, k) { return i.add && !(rc.m[k] && rc.m[k].q >= iFull(i)); }).length;
-  return (ad ? '<span class="tag warn">추가 품목 ' + ad + ' 준비 전</span>' : '') + (!o.ready && rc.any ? '<span class="tag warn">품목 준비 ' + rc.done + '/' + rc.n + '</span>' : '') + (o.ready ? '<span class="tag ok">준비완료 ✓ ' + esc(when(o.ready)) + '</span>' : '') + (o.tagged ? '<span class="tag ok">' + (noLabel ? '출고준비' : '송장부착') + ' ✓ ' + esc(when(o.tagged)) + '</span>' : ''); }
+  return (o.specOk ? '<span class="tag ok">특이 확인 ✓ ' + esc(when(o.specOk.slice(0, 19)) + ' ' + o.specOk.slice(20)) + '</span>' : '') + (ad ? '<span class="tag warn">추가 품목 ' + ad + ' 준비 전</span>' : '') + (!o.ready && rc.any ? '<span class="tag warn">품목 준비 ' + rc.done + '/' + rc.n + '</span>' : '') + (o.ready ? '<span class="tag ok">준비완료 ✓ ' + esc(when(o.ready)) + '</span>' : '') + (o.tagged ? '<span class="tag ok">' + (noLabel ? '출고준비' : '송장부착') + ' ✓ ' + esc(when(o.tagged)) + '</span>' : ''); }
 function printedTag(o) { if (!o.printed || o.st === '취소') return ''; var d = String(o.printed).slice(0, 10); return '<span class="tag ok">송장출력 ✓ ' + esc(d === S.today ? hm(o.printed) : OUT.md(d)) + '</span>'; }
 function cardHTML(o, opt) {
   opt = opt || {}; var w = o.st === '대기' && !o._to ? warns(o) : [], its0 = o.items || [], cut = opt.max && its0.length > opt.max ? opt.max - 1 : its0.length, it = its0.slice(0, cut).map(function (i) { var n = OUT.noteOf(i); return esc(OUT.itemStr(i).replace(/\s{4}/g, '  ')) + (n ? ' <span class="muted">' + esc(n) + '</span>' : ''); }).join('\n') + (cut < its0.length ? '\n<span class="muted">외 ' + (its0.length - cut) + '개 품목 (눌러서 보기)</span>' : '');
   var to = [o.recv, o.phone, o.branch ? '[' + o.branch + ']' : '', o.addr].filter(Boolean).join(' · ');
   return '<div class="card tap' + (opt.off ? ' off' : '') + '" data-act="' + (opt.act || 'edit') + '" data-i="' + esc(opt.key) + '"><div class="top">' + (opt.check != null ? '<input type="checkbox" data-chk="' + esc(opt.key) + '"' + (opt.check ? ' checked' : '') + '>' : '') +
-    '<div class="grow"><div class="cust">' + esc(o.cust || '(거래처 없음)') + '</div><div class="items">' + it + '</div>' +
+    '<div class="grow"><div class="cust">' + esc(o.cust || '(거래처 없음)') + '</div><div class="items">' + it + '</div>' + specLine(o) +
     '<div class="meta">' + (o.ship ? '<span class="tag ship ' + carClass(o.carrier) + '">' + esc(o.ship) + '</span>' : '') + (dueTxt(o) ? '<span class="tag">' + esc(dueTxt(o)) + '</span>' : '') +
     (o.st === '출고완료' ? '<span class="tag ok">출고 ' + esc(OUT.md(o.shipped)) + '</span>' : '') + (o.st === '취소' ? '<span class="tag bad">취소</span>' : '') + itemTag(o) + printedTag(o) + lineTags(o) + (o.parent && o.st === '대기' ? '<span class="tag warn">잔량</span>' : '') +
     w.map(function (x) { return '<span class="tag warn">' + esc(x) + '</span>'; }).join('') + (o._auto && o._auto.length ? '<span class="tag">' + esc(o._auto.join(', ')) + '</span>' : '') +
@@ -362,7 +374,7 @@ function render() {
   $('nWait').textContent = wait; $('nWait').classList.toggle('hidden', !wait);
   ['new', 'list', 'print', 'close', 'more'].forEach(function (v) { $('v-' + v).classList.toggle('hidden', S.view !== v); });
   Array.prototype.forEach.call(document.querySelectorAll('#nav button'), function (b) { b.classList.toggle('on', b.dataset.v === S.view); });
-  if (S.view === 'new') renderDrafts(); if (S.view === 'list') renderList(); if (S.view === 'print') renderPrint(); if (S.view === 'close') renderClose(); if (S.view === 'more') renderCusts();
+  if (S.view === 'new') renderDrafts(); if (S.view === 'list') renderList(); if (S.view === 'print') renderPrint(); if (S.view === 'close') renderClose(); if (S.view === 'more') { renderCusts(); renderSpecs(); }
 }
 function go(v) { S.view = v; render(); window.scrollTo(0, 0); if (v === 'close') loadReports(); }
 
@@ -375,6 +387,7 @@ function doParse() {
     var o = OP.parseOrder(m.body, { today: S.today, custs: S.custs, learn: S.learn }); o.who = m.who || ''; o.at = m.date && m.time ? m.date + ' ' + m.time + ':00' : '';
     if (!o.isOrder) return null; o.ship = o.shipRaw; delete o.shipRaw; delete o.isOrder; o.box = []; o.st = '대기'; o.stmt = ''; o.tax = ''; o.senderAddr = '';
     if (seen[OP.norm(o.raw)]) { dup++; return null; }   // 이미 나눈 메시지는 또 안 넣음
+    o.spec = OP.specials(o.raw);
     seen[OP.norm(o.raw)] = 1; n++;
     if (o.add) {   // v20: 답장·"같이 …" → 같은 거래처의 나눈 결과(아직 저장 전)나 대기 주문에 더함
       var pd = o.cust && S.drafts.concat(prevAdd).filter(function (d) { return !d._to && !d._gone && sameCust(d.cust, o.cust); }).pop();
@@ -382,7 +395,7 @@ function doParse() {
       var cs = addCands(o); if (cs.length && o.cust) o._to = cs[0].id;
       if (!o._to) enrich(o); o._on = !!(o.cust || o._to); prevAdd.push(o); return o;
     }
-    enrich(o); o._on = !!o.cust; prevAdd.push(o); return o;
+    enrich(o); o._on = !!o.cust; o._usual = usualMiss(o); prevAdd.push(o); return o;
   }).filter(Boolean);
   // v8: 나눈 결과는 아래에 계속 쌓임 → 카톡을 하나씩 붙여넣고 나누기를 반복한 뒤 한 번에 저장
   S.drafts = S.drafts.concat(add);
@@ -410,6 +423,41 @@ function askOpt(key, to) {
   renderDrafts();
   call('learnSave', { rows: [{ kind: 'opt', from: w, to: to }] }, function (r) { S.learn = r.learn; notice('기억했습니다: 「' + w + '」 → ' + (to === 'item' ? '따로 품목' : '메모')); });
 }
+// v24: 업체별 특이사항 ---------------------------------------------------------
+var SPM = {};   // 거래처(norm) → {cust, hist, ex, off}
+function setSpecs(list) { S.specs = list || []; SPM = {}; S.specs.forEach(function (p) { SPM[OP.norm(p.cust)] = p; }); }
+function profOf(cust) { var k = OP.norm(cust); if (!k) return null; if (SPM[k]) return SPM[k]; for (var i = 0; i < S.specs.length; i++) if (sameCust(S.specs[i].cust, cust)) return S.specs[i]; return null; }
+function spLabel(p) { return p.k + (p.neg ? ' X' : ''); }
+// 카드 한 줄 (길면 3개 + "+N")
+function specLine(o) { var L = o.spec || []; if (!L.length) return ''; var a = L.map(spLabel); return '<div class="spl" title="' + esc(L.map(function (p) { return p.t || p.k; }).join(' · ')) + '">⚠ ' + esc(a.slice(0, 3).join(' · ')) + (a.length > 3 ? ' <b>+' + (a.length - 3) + '</b>' : '') + '</div>'; }
+// 평소 조건인데 이번 글에 없는 것
+function usualMiss(o) { var have = {}; (o.spec || []).forEach(function (p) { have[p.k] = 1; }); return OP.usual(profOf(o.cust)).filter(function (u) { return !have[u.k]; }); }
+function usualHTML(o, i) {
+  var u = o._usual || []; if (!u.length || o._uRes) return '';
+  return '<div class="usual">⚠️ <b>평소 ' + esc(u.map(function (x) { return x.k + '(' + x.n + '/' + x.of + ')'; }).join(' · ')) + '</b> — 이번 발주엔 없음<div class="row" style="margin-top:6px"><button class="btn sm" data-act="uAdd" data-i="' + i + '">이번에도 넣기</button><button class="btn sm ghost" data-act="uNo" data-i="' + i + '">이번엔 없음</button></div></div>';
+}
+function uAdd(o) { (o._usual || []).forEach(function (u) { if (!(o.spec || []).some(function (p) { return p.k === u.k; })) (o.spec = o.spec || []).push({ k: u.k, t: '평소: ' + u.t, u: 1 }); }); o._uRes = true; }
+// 생산: 작업 전 한 번 확인 (특이사항이 있고 아직 확인 안 한 주문만)
+function specNeed(o) { return o.spec && o.spec.length && !o.specOk; }
+function specAsk(o) { return confirm('작업 전 확인 — ' + o.cust + '\n\n' + o.spec.map(function (p) { return '· ' + (p.neg ? p.k + ' 없음 (' + p.t + ')' : (p.t || p.k) + (p.u ? '  ← 평소 조건' : '')); }).join('\n') + '\n\n확인했나요?'); }
+// 더보기: 카톡 대화 파일로 배우기 + 목록
+function specLearnFile(f) {
+  $('spMsg').textContent = '읽는 중… (큰 파일은 몇 초 걸립니다)';
+  f.text().then(function (t) {
+    setTimeout(function () {
+      var since = addDay(S.today, -730), rows = OP.learnSpecs(t, since);
+      if (!rows.length) { $('spMsg').textContent = '발주를 찾지 못했습니다. 카톡 "대화 내보내기" 파일인지 확인하세요.'; return; }
+      call('specLearn', { rows: rows }, function (r) { setSpecs(r.specs); var nu = S.specs.filter(function (p) { return OP.usual(p).length; }).length; $('spMsg').textContent = '거래처 ' + r.n + '곳 배움 · 평소 조건이 있는 거래처 ' + nu + '곳'; renderSpecs(); });
+    }, 30);
+  }).catch(function (e) { $('spMsg').textContent = '파일을 읽지 못했습니다: ' + (e.message || e); });
+}
+function renderSpecs() {
+  var q = OP.norm(($('spQ') || {}).value || ''), L = (S.specs || []).map(function (p) { var all = OP.usual(Object.assign({}, p, { off: [] })); return { p: p, u: all }; }).filter(function (x) { return x.u.length && (!q || OP.norm(x.p.cust).indexOf(q) >= 0); });
+  L.sort(function (a, b) { return a.p.cust.localeCompare(b.p.cust, 'ko'); });
+  $('spList').innerHTML = (L.length ? '<p class="muted" style="margin:0 0 6px">' + L.length + '곳 · 칩을 누르면 그 경고를 끄고 켭니다</p>' : '<p class="muted">평소 조건이 있는 거래처가 없습니다</p>') + L.slice(0, 80).map(function (x) {
+    return '<div class="sprow"><b>' + esc(x.p.cust) + '</b> ' + x.u.map(function (u) { var off = (x.p.off || []).indexOf(u.k) >= 0; return '<button class="chip' + (off ? ' off' : ' on') + '" data-act="spOff" data-i="' + esc(x.p.cust) + '" data-k="' + esc(u.k) + '" title="' + esc(u.t) + '">' + esc(u.k) + ' ' + u.n + '/' + u.of + '</button>'; }).join('') + '</div>'; }).join('');
+}
+
 // v20: 나중에 온 카톡을 기존 주문에 더하기 ------------------------------------------
 function sameCust(a, b) { var x = OP.norm(a), y = OP.norm(b), cx = OP.norm(String(a || '').replace(/^\s*\([^)]*\)\s*/, '')), cy = OP.norm(String(b || '').replace(/^\s*\([^)]*\)\s*/, '')); if (!x || !y) return false; return x === y || cx === cy || (Math.min(x.length, y.length) >= 3 && (x.indexOf(cy) >= 0 || y.indexOf(cx) >= 0)); }
 // 더할 수 있는 대기 주문: 같은 거래처 먼저(최근 접수 순), 거래처를 모르면 최근 대기 주문 20건
@@ -421,7 +469,7 @@ function addCands(o) {
 function candLabel(x) { var it = x.items || []; return x.cust + ' · ' + (dueTxt(x) || '') + ' · ' + (it[0] ? OUT.itemStr(it[0]) : '') + (it.length > 1 ? ' 외 ' + (it.length - 1) : ''); }
 // 기존 주문(또는 아직 저장 안 한 나눈 결과) t 에 메시지 x 를 더함 — 서버 Code.gs mergeAdd_ 와 같은 규칙
 function addPart(x) {   // 새 메시지에 실제로 적힌 것만 (주소록·지난번 배송방법으로 채운 것은 빼고)
-  var au = x._auto || [], y = { items: (x.items || []).filter(function (i) { return String(i.name || '').trim(); }).map(function (i) { var z = Object.assign({}, i); delete z.ask; delete z.from; return z; }), memo: x.memo || '', due: x.due, dueSaid: !!x.dueSaid, msg: x.msg || '', raw: x.raw || '', recv: x.recv || '', phone: x.phone || '' };
+  var au = x._auto || [], y = { items: (x.items || []).filter(function (i) { return String(i.name || '').trim(); }).map(function (i) { var z = Object.assign({}, i); delete z.ask; delete z.from; return z; }), memo: x.memo || '', due: x.due, dueSaid: !!x.dueSaid, msg: x.msg || '', raw: x.raw || '', recv: x.recv || '', phone: x.phone || '', spec: x.spec || [] };
   if (au.indexOf('지난번 배송방법') < 0 && x.carrier) { y.carrier = x.carrier; y.pay = x.pay; y.claim = x.claim; y.mode = x.mode; y.ship = x.ship; y.branch = x.branch; }
   if (au.indexOf('주소록 주소') < 0) y.addr = x.addr || '';
   return y;
@@ -435,6 +483,7 @@ function mergeAdd(t, x) {
   if (y.addr && !t.addr) t.addr = y.addr; if (y.recv && !t.recv) t.recv = y.recv; if (y.phone && !t.phone) t.phone = y.phone;
   if (y.msg) t.msg = [t.msg, y.msg].filter(Boolean).join(' ');
   t.raw = [t.raw, '[추가] ' + y.raw].filter(Boolean).join('\n\n');
+  var hv = {}; (t.spec || []).forEach(function (p) { hv[p.k] = 1; }); t.spec = (t.spec || []).concat((y.spec || []).filter(function (p) { return !hv[p.k]; }));
   return t;
 }
 function addHTML(o, i) {
@@ -455,10 +504,12 @@ function renderDrafts() {
   keepDrafts();
   var d = S.drafts, on = d.filter(function (o) { return o._on; }).length;
   $('drafts').innerHTML = !d.length ? '' : '<div class="row" style="margin-bottom:8px"><b class="grow">나눈 결과 ' + d.length + '건</b><span class="muted">눌러서 고치기</span></div>' +
-    d.map(function (o, i) { return cardHTML(o, { key: i, act: 'draftEdit', check: o._on, off: !o._on, extra: addHTML(o, i) + askHTML(o, i) }); }).join('') +
+    d.map(function (o, i) { return cardHTML(o, { key: i, act: 'draftEdit', check: o._on, off: !o._on, extra: addHTML(o, i) + usualHTML(o, i) + askHTML(o, i) }); }).join('') +
     '<div class="bar"><button class="btn pri grow" data-act="draftSave"' + (on ? '' : ' disabled') + '>체크한 ' + on + '건 저장</button><button class="btn" data-act="draftClear">비우기</button></div>';
 }
 function saveDrafts() {
+  var pend = S.drafts.filter(function (o) { return o._on && !o._to && (o._usual || []).length && !o._uRes; });
+  if (pend.length) { if (!confirm('평소 조건을 확인 안 한 주문 ' + pend.length + '건\n' + pend.slice(0, 6).map(function (o) { return '· ' + o.cust + ': ' + o._usual.map(function (u) { return u.k; }).join(', '); }).join('\n') + '\n\n확인 = 평소 조건을 이번 주문에도 넣고 저장\n취소 = 돌아가서 하나씩 고르기')) return; pend.forEach(uAdd); }
   var list = S.drafts.filter(function (o) { return o._on; }).map(clean); if (!list.length) return;
   var bad = list.filter(function (o) { return !o.items.length; }); if (bad.length) { notice('품목이 없는 주문이 있습니다', 1); return; }
   var on = S.drafts.filter(function (o) { return o._on; }), adds = on.filter(function (o) { return o._to; }).map(function (o) { return Object.assign(addPart(o), { id: o._to }); }), news = on.filter(function (o) { return !o._to; }).map(clean);
@@ -483,6 +534,7 @@ function drawEdit() {
     return '<div class="itrow" data-k="' + k + '"><input type="text" class="nm" list="dl-item" placeholder="품목명" value="' + esc(i.name) + '"><select class="sn"><option value="">센서-</option><option' + (i.sensor === 'X' ? ' selected' : '') + '>X</option><option' + (i.sensor === 'O' ? ' selected' : '') + '>O</option></select>' +
       '<input type="text" class="qt" inputmode="numeric" placeholder="수량" value="' + esc(i.qty === '' || i.qty == null ? '' : i.qty + (i.unit || '')) + '"><button class="x" data-act="itDel" data-i="' + k + '" aria-label="품목 삭제">×</button><input type="text" class="nt" placeholder="품목 메모 (스티커 있음 등)" value="' + esc(i.note || '') + '"></div>'; }).join('') + '</div><button class="btn sm" data-act="itAdd">+ 품목 추가</button>';
   h += '<label class="f">적요 (주문 전체 메모)</label><input type="text" id="e-memo" value="' + esc(o.memo) + '">';
+  h += '<label class="f">특이사항 (생산이 작업 전에 확인)</label><div class="chips">' + OP.SPECS.map(function (k) { var on = (o.spec || []).some(function (p) { return p.k === k; }); return '<button data-act="spT" data-i="' + k + '"' + (on ? ' class="on"' : '') + '>' + k + '</button>'; }).join('') + '</div>';
   h += '<div class="sec">출고 예정</div><div class="row"><input type="text" id="e-due" class="grow" value="' + esc(o.due) + '" placeholder="2026-11-17 또는 준비되면"><input type="date" id="e-dueCal" style="max-width:170px" value="' + (isDate(o.due) ? o.due : '') + '" aria-label="출고 예정일 달력"><div class="chips">' + [['오늘', S.today], ['내일', addDay(S.today, 1)], ['준비되면', '준비되면']].map(function (x) { return '<button data-act="due" data-i="' + x[1] + '"' + (o.due === x[1] ? ' class="on"' : '') + '>' + x[0] + '</button>'; }).join('') + '</div></div>';
   h += '<div class="sec">배송</div><div class="chips">' + CARR.map(function (c) { return '<button data-act="car" data-i="' + c[0] + '"' + (carOn(o, c[0]) ? ' class="on"' : '') + '>' + c[1] + '</button>'; }).join('') + '</div>';
   var parcel = o.carrier === 'CJ' || o.carrier === '경동' || o.carrier === '대신' || o.carrier === '화물';
@@ -962,6 +1014,10 @@ document.addEventListener('click', function (ev) {
     call('dayPreview', { date: dp, ids: pid }, function (r) { reportFile(r.report); notice('확인용 출하서를 받았습니다 (주문은 그대로입니다)'); }); }
   else if (a === 'cLate') { $('cDate').value = i; CSEL = {}; S.orders.forEach(function (o) { if (o.st === '대기' && String(o.tagged).slice(0, 10) === i) CSEL[o.id] = true; }); renderClose(); notice(OUT.md(i) + ' 날짜로 바꾸고 그날 송장부착된 것을 체크했습니다 — 확인 후 출고 처리하세요'); }
   else if (a === 'cBundle') cBundle();
+  else if (a === 'uAdd' || a === 'uNo') { var du = S.drafts[+i]; if (du) { if (a === 'uAdd') uAdd(du); else du._uRes = true; renderDrafts(); } }
+  else if (a === 'spT') { readEdit(); var sp = ED.o.spec = ED.o.spec || [], ix = sp.map(function (p) { return p.k; }).indexOf(i); if (ix >= 0) sp.splice(ix, 1); else sp.push({ k: i, t: i }); drawEdit(); }
+  else if (a === 'spOff') { var pf = profOf(i), isOff = pf && (pf.off || []).indexOf(b.dataset.k) >= 0; call('specOff', { cust: i, k: b.dataset.k, off: !isOff }, function (r) { setSpecs(r.specs); renderSpecs(); notice(i + ' ' + b.dataset.k + ' 경고 ' + (isOff ? '켬' : '끔')); }); }
+  else if (a === 'lnSpec') { var so = LN.orders.filter(function (x) { return x.id === i; })[0]; if (so) alert('특이사항 — ' + so.cust + '\n\n' + so.spec.map(function (p) { return '· ' + (p.neg ? p.k + ' 없음 (' + p.t + ')' : (p.t || p.k) + (p.u ? '  ← 평소 조건' : '')); }).join('\n') + (so.specOk ? '\n\n확인 ✓ ' + so.specOk : '')); }
   else if (a === 'lnRaw') { LN.raw[i] = !LN.raw[i]; renderLine(); }
   else if (a === 'cAll') { var dA = $('cDate').value || S.today, skip = 0; S.orders.forEach(function (o) { if (o.st !== '대기') return; if (i === '1' && closeFuture(o, dA)) { CSEL[o.id] = false; skip++; return; } CSEL[o.id] = i === '1'; }); renderClose(); if (skip) notice('출고 예정이 ' + OUT.md(dA) + ' 뒤인 ' + skip + '건은 빼고 체크했습니다'); }
   else if (a === 'cGrp') { var gi = CGR[+i] || [], dd = $('cDate').value || S.today, lu2 = closeLineUsed(), allOn = gi.every(function (id) { return closeChecked(byId(id), dd, lu2); }); gi.forEach(function (id) { CSEL[id] = !allOn; }); renderClose(); }
@@ -977,6 +1033,8 @@ $('lSort').addEventListener('change', renderList);
 $('cq').addEventListener('input', renderCusts);
 $('cDate').addEventListener('change', function () { CSEL = {}; renderClose(); });
 $('impShip').addEventListener('change', function () { var f = this.files[0]; this.value = ''; if (!f) return; status('읽는 중…'); f.arrayBuffer().then(function (b) { return XL.read(b, 14); }).then(function (R) { status(''); var days = OUT.importShipping(R); if (!days.length) { notice('출고현황 탭(제목 "2026/11/18-출고현황" 모양)을 찾지 못했습니다', 1); return; } openShipImport(days); }).catch(function (e) { status(''); notice('엑셀을 읽지 못했습니다: ' + (e.message || e), 1); }); });
+$('spLearn').addEventListener('change', function () { var f = this.files[0]; this.value = ''; if (f) specLearnFile(f); });
+$('spQ').addEventListener('input', renderSpecs);
 $('imp').addEventListener('change', function () { if (this.files.length) doImport(Array.prototype.slice.call(this.files)); this.value = ''; });
 document.addEventListener('input', function (ev) { if (ev.target.id === 'lnQ') { renderLine(); return; } if (ev.target.classList && ev.target.classList.contains('sq')) shipSync();
   if (ev.target.id === 'e-addr' && ED && $('e-saveAddrRow')) $('e-saveAddrRow').classList.toggle('hidden', !newAddr($('e-cust').value, ev.target.value)); });
@@ -1046,6 +1104,7 @@ function lnCard(o) {
       (i.qty === '' || i.qty == null ? '' : '<button class="btn sm qbtn" data-act="lnItemQ" data-i="' + esc(o.id) + '" data-k="' + k + '">수량</button>') + '</div>'; }).join('');
   var addN = (o.items || []).filter(function (i, k) { return i.add && !(rm[k] && rm[k].q >= iFull(i)); }).length;
   return '<div class="lncard s' + st + ' ' + carClass(o.carrier) + (addN ? ' added' : '') + '"><div class="row"><div class="cu grow">' + esc(lnName(o)) + '</div><span class="cbadge">' + esc(carLabel(o)) + '</span></div>' +
+    (o.spec && o.spec.length ? '<div class="lnspec' + (o.specOk ? ' ok' : '') + '" data-act="lnSpec" data-i="' + esc(o.id) + '">' + (o.specOk ? '✓ ' : '⚠ ') + esc(o.spec.map(spLabel).slice(0, 3).join(' · ')) + (o.spec.length > 3 ? ' +' + (o.spec.length - 3) : '') + '</div>' : '') +
     (addN ? '<div class="addbar">➕ 나중에 품목 ' + addN + '개가 추가됐습니다 — 다시 준비해 주세요</div>' : '') +
     '<div class="it">' + it + '</div>' + (o.memo ? '<div class="muted">' + esc(o.memo) + '</div>' : '') +
     (o.raw ? '<button class="rawbtn" data-act="lnRaw" data-i="' + esc(o.id) + '">' + (LN.raw[o.id] ? '▲ 원문 닫기' : '💬 카톡 원문 보기') + '</button>' + (LN.raw[o.id] ? '<div class="raw"><div class="rawhd">' + esc([o.at ? OUT.md(String(o.at).slice(0, 10)) + ' ' + String(o.at).slice(11, 16) : '', o.who ? o.who + ' 발주' : ''].filter(Boolean).join(' · ')) + '</div>' + rawHTML(o) + '</div>' : '') : '') +
@@ -1086,9 +1145,10 @@ function renderLine() {
 function lineMark(id, w) {
   var o = LN.orders.filter(function (x) { return x.id === id; })[0]; if (!o) return;
   if (!LN.name) { var nn = prompt('처음 한 번만: 이름을 넣어주세요 (누른 사람으로 남습니다)'); if (nn == null) return; LN.name = nn.trim(); try { localStorage.setItem('so-name', LN.name); } catch (e) {} }
-  var on = !o[w];
+  var on = !o[w], sk = false;
+  if (on && specNeed(o)) { if (!specAsk(o)) return; sk = true; }
   if (!on && !confirm((w === 'ready' ? '준비완료' : (lnNoLabel(o) ? '출고준비' : '송장부착')) + '를 취소할까요?' + (w === 'ready' && o.tagged ? '\n(송장부착도 같이 취소됩니다)' : ''))) return;
-  call('lineMark', { id: id, what: w, on: on, by: LN.name }, function (r) { LN.orders = LN.orders.map(function (x) { return x.id === id ? r.order : x; }); renderLine(); notice(on ? '✓ ' + o.cust + (r.order.due !== o.due ? ' · 출고 예정 오늘로' : '') : (r.order.due !== o.due ? '취소 · 출고 예정 되돌림' : '취소했습니다')); },
+  call('lineMark', { id: id, what: w, on: on, by: LN.name, specOk: sk }, function (r) { LN.orders = LN.orders.map(function (x) { return x.id === id ? r.order : x; }); renderLine(); notice(on ? '✓ ' + o.cust + (r.order.due !== o.due ? ' · 출고 예정 오늘로' : '') : (r.order.due !== o.due ? '취소 · 출고 예정 되돌림' : '취소했습니다')); },
     function () { lineLoad(true); });
 }
 // 품목 줄을 누르면 전부 준비 ↔ 안 됨, "수량"을 누르면 일부 준비 수량 입력
@@ -1098,7 +1158,8 @@ function lineItem(id, k, ask) {
   var f = iFull(it), cur = (rMap(o)[k] || {}).q || 0, q;
   if (ask) { var v = prompt(it.name + ' — 준비된 수량 (주문 ' + f + (it.unit || '') + ', 0이면 지움)', cur || ''); if (v == null) return; q = +String(v).replace(/[^\d.]/g, ''); if (!isFinite(q) || q < 0) { notice('숫자를 넣어주세요', 1); return; } if (q > f) { notice('주문 수량(' + f + ')보다 많습니다', 1); return; } }
   else q = cur >= f ? 0 : f;
-  call('lineItem', { id: id, k: k, qty: q, by: LN.name }, function (r) { LN.orders = LN.orders.map(function (x) { return x.id === id ? r.order : x; }); renderLine(); }, function () { lineLoad(true); });
+  var sk = false; if (q > 0 && specNeed(o)) { if (!specAsk(o)) return; sk = true; }
+  call('lineItem', { id: id, k: k, qty: q, by: LN.name, specOk: sk }, function (r) { LN.orders = LN.orders.map(function (x) { return x.id === id ? r.order : x; }); renderLine(); }, function () { lineLoad(true); });
 }
 function startLine() {
   S.role = 'line'; $('app').classList.add('hidden'); $('line').classList.remove('hidden'); document.title = '써브텍 생산';

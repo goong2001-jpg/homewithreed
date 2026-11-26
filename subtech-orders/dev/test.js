@@ -405,6 +405,27 @@ ok(rep.sheets[0].merges.some(m => m.join() === '2,2,4,2') && rep.sheets[0].merge
     ok(rep.sheets[0].rows.filter(x => x && x[2] && x[2].v === '와이코퍼레이션').length === 1, '출하서 엑셀: 거래처 칸 한 번 (한 번호로 묶임)');
     throws(() => api('bundleCust', { ids: [a1.id], cust: 'x' }), '1건은 묶지 않음');
     api('deleteOrders', { ids: [a1.id, a2.id, a3.id] }); }
+  console.log('13f) v24: 업체별 특이사항');
+  { const sp = OP.specials('SV7    X     100    명판있음, 뒤 스티커 있음\n스티커있음, 1도 프로그램\n설명서 필요없음\n상호스티커 있음');
+    ok(sp.map(p => p.k).join() === '명판,날짜스티커,스티커,프로그램,설명서,상호스티커' && sp.find(p => p.k === '설명서').neg && !sp.find(p => p.k === '명판').neg, '글에서 특이사항 10종 뽑기 (명판·뒤스티커·스티커·프로그램·설명서 X·상호스티커)');
+    ok(OP.specials('H200WF-W X 50\nSV7 O 30\n택배').length === 0, '보통 발주는 특이사항 없음');
+    const chat = ['2026년 11월 1일 오전 9:00, 홍 : 가나난방\nSV7 X 10 명판있음\n택배', '2026년 11월 2일 오전 9:00, 홍 : 가나난방\nSV7 X 20 명판있음\n택배', '2026년 11월 3일 오전 9:00, 홍 : 가나난방\nSV7 X 30\n택배', '2026년 11월 4일 오전 9:00, 홍 : 가나난방\nH7 X 5 명판있음 스티커있음\n택배', '2026년 11월 5일 오전 9:00, 홍 : 다라상사\nSV7 X 1 스티커있음\n택배'].join('\n');
+    const L = OP.learnSpecs(chat, '2025-01-01'), g = L.find(x => x.cust === '가나난방');
+    ok(g && g.hist.length === 4 && OP.usual(g).map(u => u.k).join() === '명판' && OP.usual(L.find(x => x.cust === '다라상사')).length === 0, '카톡 대화에서 배우기: 가나난방 평소 명판(3/4), 1건뿐인 다라상사는 평소 조건 없음');
+    let r = api('specLearn', { rows: L }); ok(r.n === 2 && r.specs.find(x => x.cust === '가나난방').hist.length === 4 && gas.__tabs['주문_특이사항'], 'specLearn: 주문_특이사항 탭에 저장');
+    const [o7] = api('saveOrders', { orders: [Object.assign({}, B, { id: undefined, cust: '가나난방', spec: [{ k: '포장', t: '개별포장' }, { k: '명판', t: '평소: 명판있음', u: 1 }], items: [{ name: 'SV7', sensor: 'X', qty: 1, unit: '', note: '' }] })] }).orders;
+    const g2 = api('boot').specs.find(x => x.cust === '가나난방');
+    ok(g2.hist.length === 5 && g2.hist[4].join() === '포장,명판' && g2.ex['포장'] === '개별포장' && g2.ex['명판'] !== '평소: 명판있음', '새 주문 저장 → 그 거래처 최근 발주에 이번 항목 추가 (배우기)');
+    api('saveOrders', { orders: [Object.assign({}, api('boot').orders.find(o => o.id === o7.id), { memo: '고침' })] });
+    ok(api('boot').specs.find(x => x.cust === '가나난방').hist.length === 5, '주문을 고쳐 저장할 때는 다시 세지 않음');
+    ok(api('lineBoot').orders.find(o => o.id === o7.id).spec.length === 2, '생산 화면에 특이사항 보냄');
+    let m = api('lineMark', { id: o7.id, what: 'ready', on: true, by: '홍', specOk: true }).order; ok(/ 홍$/.test(m.specOk), '생산 작업 전 확인 기록 (시각 + 이름)');
+    api('saveOrders', { orders: [Object.assign({}, api('boot').orders.find(o => o.id === o7.id), { specOk: '' })] });
+    ok(api('boot').orders.find(o => o.id === o7.id).specOk, '사무실 저장이 생산 확인 기록을 지우지 않음');
+    m = api('addToOrders', { adds: [{ id: o7.id, items: [{ name: 'H7', qty: 1 }], spec: [{ k: '프로그램', t: '프로그램 있음' }, { k: '명판', t: '명판' }] }] }).orders[0];
+    ok(m.spec.map(p => p.k).join() === '포장,명판,프로그램' && !m.specOk, '기존 주문에 추가 → 특이사항 합치고 확인은 다시');
+    r = api('specOff', { cust: '가나난방', k: '명판', off: true }); ok(OP.usual(r.specs.find(x => x.cust === '가나난방')).every(u => u.k !== '명판'), '경고 끄기');
+    api('deleteOrders', { ids: [o7.id] }); }
   { const o = OP.parseOrder('가나테크\nSV7 X 10\n차량출고'); ok(o.carrier === '직납' && o.mode === '차량' && o.shipRaw === '차량출고', '"차량출고" → 직납(차량), 출하서 표기 차량출고'); }
 
   console.log('14) 템플릿·버전');

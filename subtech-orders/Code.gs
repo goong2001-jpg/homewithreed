@@ -4,21 +4,22 @@
  *   · 품목마스터 = 읽기만   · 거래로그·위치도 등 재고앱 탭 = 절대 건드리지 않음
  * 화면(Index.html)은 api(pin, fn, arg) 하나만 부른다.
  */
-var APP_VERSION = 'v23';
+var APP_VERSION = 'v24';
 var DUE_MARK = '(원래 예정: ';
 var SS_ID = '1ZsMIBsYPHO5bPx0tuvyx15OPq9ljmZ_vY-1C_jF4LiI';
 var TZ = 'Asia/Seoul';
-var T = { ORD: '주문', CUST: '주문_거래처', HIST: '주문_송장기록', SET: '주문_설정', RPT: '주문_출하기록', DEL: '주문_삭제기록', LRN: '주문_학습' };
-var OWN = [T.ORD, T.CUST, T.HIST, T.SET, T.RPT, T.DEL, T.LRN];
+var T = { ORD: '주문', CUST: '주문_거래처', HIST: '주문_송장기록', SET: '주문_설정', RPT: '주문_출하기록', DEL: '주문_삭제기록', LRN: '주문_학습', SPC: '주문_특이사항' };
+var OWN = [T.ORD, T.CUST, T.HIST, T.SET, T.RPT, T.DEL, T.LRN, T.SPC];
+var PH = ['거래처', '최근발주', '예시', '끔', '수정일시'];   // 특이사항(v24): 최근발주 = 최근 20건의 항목 목록(JSON), 예시 = 항목별 최근 글, 끔 = 사무실이 경고를 끈 항목
 var LH = ['종류', '거래처', '원래 글', '바꿀 값', '수정일시'];   // 학습: 종류 opt(옵션 단어 → item/memo) · name(품목명 → 바꿀 품목명, 거래처별)
 var DH = ['삭제일시', '주문ID', '거래처', '품목', '내용'];   // 삭제기록: 내용 = 주문 줄 전체(JSON). 30일 지나면 지움
 var KEEP_DAYS = 30;   // 이 앱이 쓰는 탭 (이 밖의 탭엔 쓰지 않는다)
 
 // 주문 탭 열 (순서 바꾸지 말 것 — 뒤에 덧붙이기만)
 var OH = ['주문ID', '접수일시', '상태', '출고예정', '거래처', '품목', '적요', '받는분', '전화', '전화2', '주소', '배송방법', '운송', '운임구분', '청구',
-  '영업소', '보내는분', '보내는분전화', '보내는분주소', '배송메시지', '박스', '송장출력일시', '출고일', '거래명세서', '계산서', '올린사람', '원문', '품목JSON', '재고차감', '수정일시', '운송방식', '원주문', '준비완료', '준비한사람', '송장부착', '부착한사람', '품목준비'];
+  '영업소', '보내는분', '보내는분전화', '보내는분주소', '배송메시지', '박스', '송장출력일시', '출고일', '거래명세서', '계산서', '올린사람', '원문', '품목JSON', '재고차감', '수정일시', '운송방식', '원주문', '준비완료', '준비한사람', '송장부착', '부착한사람', '품목준비', '특이사항', '특이확인'];
 var OK_ = ['id', 'at', 'st', 'due', 'cust', 'itemsText', 'memo', 'recv', 'phone', 'phone2', 'addr', 'ship', 'carrier', 'pay', 'claim',
-  'branch', 'sender', 'senderPhone', 'senderAddr', 'msg', 'box', 'printed', 'shipped', 'stmt', 'tax', 'who', 'raw', 'items', 'stock', 'upd', 'mode', 'parent', 'ready', 'readyBy', 'tagged', 'taggedBy', 'itemReady'];
+  'branch', 'sender', 'senderPhone', 'senderAddr', 'msg', 'box', 'printed', 'shipped', 'stmt', 'tax', 'who', 'raw', 'items', 'stock', 'upd', 'mode', 'parent', 'ready', 'readyBy', 'tagged', 'taggedBy', 'itemReady', 'spec', 'specOk'];
 var CH = ['거래처명', '전화', '전화2', '주소', '경동영업소', '대신영업소', '기본배송', '보내는분', '보내는분전화', '보내는분주소', '거래명세서', '계산서', '메모', '수정일시'];
 var CK_ = ['name', 'phone', 'phone2', 'addr', 'kd', 'ds', 'ship', 'sender', 'senderPhone', 'senderAddr', 'stmt', 'tax', 'memo', 'upd'];
 var HH = ['일자', '운송', '받는분', '품목', '박스수', '박스타입', '운임', '출처'];
@@ -53,6 +54,7 @@ function toRow_(o) {
   return OK_.map(function (k) {
     if (k === 'itemsText') return itemsText_(o.items);
     if (k === 'items' || k === 'box') return JSON.stringify(o[k] || []);
+    if (k === 'spec') return o.spec && o.spec.length ? JSON.stringify(o.spec) : '';
     if (k === 'itemReady') return o.itemReady && Object.keys(o.itemReady).length ? JSON.stringify(o.itemReady) : '';
     if (k === 'claim') return o.claim ? 'O' : '';
     return o[k] == null ? '' : String(o[k]);
@@ -64,6 +66,7 @@ function fromRow_(r) {
     var v = str_(r[i]);
     if (k === 'itemsText') return;
     if (k === 'items' || k === 'box') { try { o[k] = v ? JSON.parse(v) : []; } catch (e) { o[k] = []; } return; }
+    if (k === 'spec') { try { o.spec = v ? JSON.parse(v) : []; } catch (e) { o.spec = []; } return; }
     if (k === 'itemReady') { try { o.itemReady = v ? JSON.parse(v) : {}; } catch (e) { o.itemReady = {}; } return; }
     if (k === 'claim') { o.claim = v === 'O'; return; }
     o[k] = v;
@@ -90,13 +93,13 @@ function api(pin, fn, arg) {
   return API[fn](arg || {}, set, role);
 }
 // 생산 화면에 보내는 주문 모양: 받는분은 이름만(v9, 거래처명(받는분) 표시용), 전화·주소·보내는분·원문은 빼고 생산에 필요한 것만
-function lineSlim_(o) { var x = {}; ['id', 'at', 'due', 'cust', 'recv', 'items', 'memo', 'ship', 'carrier', 'printed', 'box', 'ready', 'readyBy', 'tagged', 'taggedBy', 'itemReady', 'mode', 'parent', 'st', 'who', 'raw'].forEach(function (k) { x[k] = o[k]; }); return x; }
+function lineSlim_(o) { var x = {}; ['id', 'at', 'due', 'cust', 'recv', 'items', 'memo', 'ship', 'carrier', 'printed', 'box', 'ready', 'readyBy', 'tagged', 'taggedBy', 'itemReady', 'mode', 'parent', 'st', 'who', 'raw', 'spec', 'specOk'].forEach(function (k) { x[k] = o[k]; }); return x; }
 var API = {
   boot: function (a, set) {
     var items = [];
     try { var m = ss_().getSheetByName('품목마스터'); if (m && m.getLastRow() > 1) { var seen = {}; m.getRange(2, 1, m.getLastRow() - 1, 3).getValues().forEach(function (r) { var n = str_(r[1]); if (n && !seen[n]) { seen[n] = 1; items.push(n); } }); } } catch (e) {}
     var all = allOrders_();
-    return { version: APP_VERSION, role: 'office', pinOn: !!set['암호'], linePinOn: !!set['생산암호'], today: Utilities.formatDate(new Date(), TZ, 'yyyy-MM-dd'), orders: recent_(all), addrHist: addrHist_(all), learn: learnList_(), custs: custs_(), items: items,
+    return { version: APP_VERSION, role: 'office', pinOn: !!set['암호'], linePinOn: !!set['생산암호'], today: Utilities.formatDate(new Date(), TZ, 'yyyy-MM-dd'), orders: recent_(all), addrHist: addrHist_(all), learn: learnList_(), specs: specList_(), custs: custs_(), items: items,
       sender: { name: set['보내는분'] || '써브텍', phone: set['보내는분전화'] || '', addr: set['보내는분주소'] || '' }, histCount: Math.max(0, sheet_(T.HIST, HH).getLastRow() - 1) };
   },
 
@@ -105,18 +108,18 @@ var API = {
     var list = a.orders || []; if (!list.length) throw new Error('저장할 주문이 없습니다');
     return lock_(function () {
       var sh = sheet_(T.ORD, OH), n = sh.getLastRow(), ids = n < 2 ? [] : sh.getRange(2, 1, n - 1, 1).getValues().map(function (r) { return str_(r[0]); }), used = ids.concat(deletedIds_());
-      var stamp = now_(), base = Utilities.formatDate(new Date(), TZ, 'yyMMdd-HHmmss'), add = [], out = [];
+      var stamp = now_(), base = Utilities.formatDate(new Date(), TZ, 'yyMMdd-HHmmss'), add = [], out = [], isNew = {};
       list.forEach(function (o, i) {
         if (!o.items || !o.items.length) throw new Error('품목이 없는 주문이 있습니다' + (o.cust ? ': ' + o.cust : ''));
         o.upd = stamp;
         if (o.id) { var k = ids.indexOf(o.id); if (k < 0) throw new Error('주문을 찾을 수 없습니다: ' + o.id);
-          var cur = fromRow_(sh.getRange(k + 2, 1, 1, OH.length).getValues()[0]); ['ready', 'readyBy', 'tagged', 'taggedBy', 'itemReady'].forEach(function (f) { o[f] = cur[f]; });   // 생산이 누른 준비완료·송장부착은 사무실 저장으로 덮어쓰지 않음
+          var cur = fromRow_(sh.getRange(k + 2, 1, 1, OH.length).getValues()[0]); ['ready', 'readyBy', 'tagged', 'taggedBy', 'itemReady', 'specOk'].forEach(function (f) { o[f] = cur[f]; });   // 생산이 누른 준비완료·송장부착은 사무실 저장으로 덮어쓰지 않음
           sh.getRange(k + 2, 1, 1, OH.length).setValues([toRow_(o)]); }
-        else { var j = 1; while (used.indexOf('O' + base + '-' + j) >= 0) j++; o.id = 'O' + base + '-' + j; used.push(o.id); o.at = o.at || stamp; o.st = o.st || '대기'; add.push(toRow_(o)); }   // 같은 초에 저장해도 ID가 겹치지 않게
+        else { var j = 1; while (used.indexOf('O' + base + '-' + j) >= 0) j++; o.id = 'O' + base + '-' + j; isNew[o.id] = 1; used.push(o.id); o.at = o.at || stamp; o.st = o.st || '대기'; add.push(toRow_(o)); }   // 같은 초에 저장해도 ID가 겹치지 않게
         out.push(o);
       });
       if (add.length) sh.getRange(sh.getLastRow() + 1, 1, add.length, OH.length).setValues(add);
-      learn_(out);
+      learn_(out); specAdd_(out.filter(function (o) { return isNew[o.id]; }));
       return { orders: out, custs: custs_() };
     });
   },
@@ -148,6 +151,33 @@ var API = {
       if (nz_(o.cust) === nz_(cust)) return;
       if (!o.recv) o.recv = o.cust; else o.memo = ['원래 거래처 ' + o.cust, o.memo].filter(Boolean).join(' / ');
       o.cust = cust; }) }; });
+  },
+
+  // v24: 업체별 특이사항 — 카톡 대화 파일에서 배운 것 넣기 {rows:[{cust, hist:[[항목…]…], ex:{항목:글}}]} (같은 거래처는 덮어씀, 끈 항목은 유지)
+  specLearn: function (a) {
+    var rows = a.rows || []; if (!rows.length) throw new Error('넣을 내용이 없습니다');
+    return lock_(function () {
+      var sh = sheet_(T.SPC, PH), cur = rows_(sh, PH.length), at = {}, stamp = now_(), n = 0;
+      cur.forEach(function (r, i) { at[nz_(r[0])] = i; });
+      rows.forEach(function (x) {
+        var k = nz_(x.cust); if (!k) return; var hist = (x.hist || []).slice(-20), ex = x.ex || {};
+        if (k in at) { var r = cur[at[k]]; r[1] = JSON.stringify(hist); r[2] = JSON.stringify(ex); r[4] = stamp; }
+        else { at[k] = cur.length; cur.push([String(x.cust).slice(0, 40), JSON.stringify(hist), JSON.stringify(ex), '[]', stamp]); }
+        n++;
+      });
+      writeAll_(sh, PH, cur);
+      return { specs: specList_(), n: n };
+    });
+  },
+  // 특이사항 경고 끄기/켜기 {cust, k, off}
+  specOff: function (a) {
+    return lock_(function () {
+      var sh = sheet_(T.SPC, PH), cur = rows_(sh, PH.length), k = nz_(a.cust), r = cur.filter(function (x) { return nz_(x[0]) === k; })[0];
+      if (!r) throw new Error('거래처를 찾을 수 없습니다');
+      var off = jp_(r[3], []).filter(function (x) { return x !== a.k; }); if (a.off) off.push(a.k);
+      r[3] = JSON.stringify(off); r[4] = now_(); writeAll_(sh, PH, cur);
+      return { specs: specList_() };
+    });
   },
 
   // 상태 바꾸기: {ids, st:'대기'|'출고완료'|'취소', shipped:'yyyy-MM-dd'}
@@ -372,6 +402,7 @@ var API = {
       var stamp = now_(), by = String(a.by || '').slice(0, 20), out = patch_([a.id], function (o) {
         if (o.st !== '대기') throw new Error('대기 중인 주문이 아닙니다 (지금: ' + o.st + ')');
         var it = o.items[+a.k]; if (!it) throw new Error('품목을 찾을 수 없습니다');
+        if (a.specOk && o.spec && o.spec.length && !o.specOk) o.specOk = stamp + ' ' + by;
         var full = it.qty === '' || it.qty == null ? 1 : +it.qty, q = a.qty === '' || a.qty == null ? full : +a.qty;
         if (!isFinite(q) || q < 0) throw new Error('수량이 올바르지 않습니다');
         if (q > full) throw new Error(it.name + ': 주문(' + full + ')보다 많이 넣을 수 없습니다');
@@ -393,6 +424,7 @@ var API = {
     return lock_(function () {
       var stamp = now_(), by = String(a.by || '').slice(0, 20), out = patch_([a.id], function (o) {
         if (o.st !== '대기') throw new Error('대기 중인 주문이 아닙니다 (지금: ' + o.st + ')');
+        if (a.on && a.specOk && o.spec && o.spec.length && !o.specOk) o.specOk = stamp + ' ' + by;   // v24: 작업 전 특이사항 확인
         if (a.on) { o[a.what] = stamp; o[a.what + 'By'] = by; if (a.what === 'tagged' && !o.ready) { o.ready = stamp; o.readyBy = by; } o.itemReady = fullReady_(o, by);
           // v19: 날짜 미정(준비되면·"11/20 또는 11/23" 등) 주문에 송장부착·출고준비 → 출고 예정을 오늘로 (원래 글은 적요 앞에 남김)
           if (a.what === 'tagged' && !/^\d{4}-\d{2}-\d{2}$/.test(o.due || '')) { if (o.due) o.memo = [DUE_MARK + o.due + ')', o.memo].filter(Boolean).join(' / '); o.due = stamp.slice(0, 10); } }
@@ -441,7 +473,27 @@ function mergeAdd_(o, x) {
   if (x.addr && !o.addr) o.addr = str_(x.addr); if (x.recv && !o.recv) o.recv = str_(x.recv); if (x.phone && !o.phone) o.phone = str_(x.phone);
   if (x.msg) o.msg = [o.msg, str_(x.msg)].filter(Boolean).join(' ');
   if (x.raw) o.raw = [o.raw, '[추가] ' + str_(x.raw)].filter(Boolean).join('\n\n');
+  if (x.spec && x.spec.length) { var have = {}; (o.spec || []).forEach(function (p) { have[p.k] = 1; }); o.spec = (o.spec || []).concat(x.spec.filter(function (p) { return p && p.k && !have[p.k]; })); o.specOk = ''; }
   return o;
+}
+// 특이사항 (v24) ---------------------------------------------------------
+function jp_(v, d) { try { return v ? JSON.parse(v) : d; } catch (e) { return d; } }
+function specList_() { return rows_(sheet_(T.SPC, PH), PH.length).filter(function (r) { return r[0]; }).map(function (r) { return { cust: str_(r[0]), hist: jp_(str_(r[1]), []), ex: jp_(str_(r[2]), {}), off: jp_(str_(r[3]), []) }; }); }
+function writeAll_(sh, head, rows) { if (rows.length) sh.getRange(2, 1, rows.length, head.length).setValues(rows.map(function (r) { var x = r.slice(0, head.length); while (x.length < head.length) x.push(''); return x; })); }
+// 새 주문을 저장하면 그 거래처의 최근 발주 목록에 이번 특이사항 항목을 더함 (없음 표시는 빼고, 20건까지) → 다음부터 평소 조건으로 알려줌
+function specAdd_(list) {
+  if (!list.length) return;
+  var sh = sheet_(T.SPC, PH), cur = rows_(sh, PH.length), at = {}, stamp = now_(), ch = false;
+  cur.forEach(function (r, i) { at[nz_(r[0])] = i; });
+  list.forEach(function (o) {
+    var k = nz_(o.cust); if (!k) return; var ks = (o.spec || []).filter(function (p) { return p && p.k && !p.neg; }), names = ks.map(function (p) { return p.k; });
+    if (!(k in at)) { if (!names.length) return; at[k] = cur.length; cur.push([o.cust, '[]', '{}', '[]', stamp]); }
+    var r = cur[at[k]], hist = jp_(str_(r[1]), []), ex = jp_(str_(r[2]), {});
+    hist.push(names); if (hist.length > 20) hist = hist.slice(-20);
+    ks.forEach(function (p) { if (!p.u) ex[p.k] = p.t || p.k; });
+    r[1] = JSON.stringify(hist); r[2] = JSON.stringify(ex); r[4] = stamp; ch = true;
+  });
+  if (ch) writeAll_(sh, PH, cur);
 }
 // 송장부착으로 오늘로 옮겼던 출고 예정을 되돌림 (적요 앞 "(원래 예정: …)")
 function undoDue_(o) { var mm = String(o.memo || '').match(/^\(원래 예정: (.*?)\)(?: \/ |$)/); if (mm) { o.due = mm[1]; o.memo = String(o.memo).slice(mm[0].length); } }
