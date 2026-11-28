@@ -18,3 +18,7 @@
 `seed-town`(아이가 커 가며 투자를 배우는 가족 게임) 작업은 시작 전에 `seed-town/HANDOFF.md` 를 먼저 읽는다.
 기획·결정사항·단계 로드맵·중단 기준이 거기 있고, 작업이 끝나면 그 파일의 "지금 상태"와 "다음 할 일"을 고친다.
 숫자·가게·소식·배지는 전부 `seed-town/data.js`, 규칙은 `seed-town/engine.js` 에 있다.
+
+## 영상 제작 (Remotion 스킬)
+공식 Remotion 스킬 14개가 `.agents/skills/`에 있고 `.claude/skills/`에서 심볼릭 링크로 연결된다. 버전은 `skills-lock.json`에 고정돼 있다.
+공간 사진으로 소개·스토리 영상을 만들 때는 `/remotion-best-practices`부터 쓴다. 업데이트는 `npx skills update`.
