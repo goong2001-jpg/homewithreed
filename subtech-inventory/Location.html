@@ -398,6 +398,11 @@
 #locApp .ihist .hr button{min-height:40px;padding:0 14px;border:1.5px solid #B3412E;border-radius:6px;background:transparent;color:#B3412E;font-weight:700}
 #locApp .ihist .hr.off{opacity:.5}#locApp .ihist .hr.off b{text-decoration:line-through}
 /* v44: 수량 입력 창에서 바로 입고·출고 */
+/* 📝 발주 메모 (v49) */
+#locApp .omemo{display:flex;align-items:center;gap:6px;margin:4px 0 6px}
+#locApp .omemo input{flex:1;min-width:0;min-height:44px;padding:6px 10px;border:1.5px dashed var(--line);border-radius:6px;background:var(--slot);color:var(--ink);font-size:15px}
+#locApp .omemo input:not(:placeholder-shown){border-style:solid;border-color:#D97706;background:#FFFBEB;color:#1F2326}
+#locApp .it .mm{font-size:.85em;margin-left:2px}
 /* 📋 붙여넣기 일괄 입고 (v47) */
 #locApp .sk button.bulkb,#locApp button.bulkb{background:transparent;color:var(--ink);border:1.5px dashed var(--ink)}
 #locApp .bulk textarea{width:100%;font-size:15px}
@@ -520,7 +525,19 @@ function setOrdState(id,st){if(!S.order)S.order={};const cur=S.order[id];
   if(!Object.keys(S.order).length)delete S.order;save();renderGrid();renderOutBtn();orderToHost();return true}
 function setOut(id,on){return setOrdState(id,on?'x':'')}
 function orderToHost(){if(host()&&host().orderChanged)host().orderChanged(Object.keys(ORD()))}
-function renderOutBtn(){const b=E('bOut');if(!b)return;const ids=Object.keys(ORD()),n=ids.filter(isNeed).length,o=ids.length-n;
+/* 📝 품목별 발주 메모 (v49): 위치도 데이터 S.omemo = {품목ID: {m:글, t:시각, by:담당자}} — 모두에게 공유, 지울 때까지 남음 */
+const OMEMO=()=>(S&&S.omemo)||{};
+const memoOf=id=>(OMEMO()[id]||{}).m||'';
+function setMemo(id,text){if(!S)return false;text=String(text||'').trim();const cur=OMEMO()[id];
+  if(!text){if(!cur)return false;delete S.omemo[id]}else{if(cur&&cur.m===text)return false;if(!S.omemo)S.omemo={};S.omemo[id]={m:text,t:Date.now(),by:lastStaff()}}
+  if(S.omemo&&!Object.keys(S.omemo).length)delete S.omemo;save();renderGrid();renderOutBtn();orderToHost();return true}
+const memoInput=id=>`<div class="omemo"><span aria-hidden="true">📝</span><input data-omemo="${esc(id)}" value="${esc(memoOf(id))}" placeholder="발주 메모 (예: 재고0, 스위치 긴 것)" autocomplete="off" enterkeyhint="done" aria-label="발주 메모"></div>`;
+/** 메모 칸: 치는 동안은 다시 그리지 않고(한글 입력 보호) 잠깐 멈추거나 칸을 벗어나면 저장 */
+function bindMemo(root,after){root.querySelectorAll('[data-omemo]').forEach(i=>{let t;const id=i.dataset.omemo;
+  const commit=()=>{clearTimeout(t);if(setMemo(id,i.value)){toast(i.value.trim()?'발주 메모 저장했어요':'발주 메모 지웠어요');after&&after()}};
+  i.oninput=()=>{clearTimeout(t);t=setTimeout(commit,1200)};i.onchange=commit;i.onblur=commit;
+  i.onkeydown=e=>{if(e.key==='Enter'){e.preventDefault();i.blur()}}})}
+function renderOutBtn(){const b=E('bOut');if(!b)return;const ids=Object.keys(ORD()),n=orderIds().length,o=ids.length-ids.filter(isNeed).length;
   b.innerHTML='🚫 재고X'+(n?`<b>${n}</b>`:'')+(o?` <span class="ob">📦${o}</span>`:'')}
 /** 재고X · 발주완료 버튼 한 쌍 (어디서든 같은 모양) */
 const xBtns=id=>`<span class="xbtns"><button class="xt${isNeed(id)?' on':''}" data-xx="${esc(id)}">${isNeed(id)?'🚫 재고X':'재고X'}</button><button class="ot${isOrd(id)?' on':''}" data-xo="${esc(id)}">${isOrd(id)?'📦 발주완료':'발주완료'}</button></span>`;
@@ -753,8 +770,8 @@ function cellHTML(x,r,c,s,T){
   h+='<span class="layers">'+x.layers.map((L,i)=>{
     // 📌지정 제품(수량, 0이면 흐리게) → 그 밖의 재고 → 손으로 적은 메모. 한 줄에 하나
     const pp=L.p||[];
-    const ls=pp.map(pr=>{const a=st[i].find(z=>z.id===pr.id);return `<span class="it pin${isOrd(pr.id)?' oo':isNeed(pr.id)?' xo':''}">${nameCat(prodName(pr),prodCat(pr))} <b${a?'':' class="q0"'}>${fmtN(a?a.qty:0)}</b>${a?totTag(T,pr.id,a.qty):''}</span>`})
-      .concat(st[i].filter(a=>!pp.some(pr=>pr.id===a.id)).map(a=>`<span class="it${isOrd(a.id)?' oo':isNeed(a.id)?' xo':''}">${nameCat(a.name,a.cat)} <b>${fmtN(a.qty)}</b>${totTag(T,a.id,a.qty)}</span>`),
+    const ls=pp.map(pr=>{const a=st[i].find(z=>z.id===pr.id);return `<span class="it pin${isOrd(pr.id)?' oo':isNeed(pr.id)?' xo':''}">${nameCat(prodName(pr),prodCat(pr))}${memoOf(pr.id)?'<span class="mm" title="발주 메모">📝</span>':''} <b${a?'':' class="q0"'}>${fmtN(a?a.qty:0)}</b>${a?totTag(T,pr.id,a.qty):''}</span>`})
+      .concat(st[i].filter(a=>!pp.some(pr=>pr.id===a.id)).map(a=>`<span class="it${isOrd(a.id)?' oo':isNeed(a.id)?' xo':''}">${nameCat(a.name,a.cat)}${memoOf(a.id)?'<span class="mm" title="발주 메모">📝</span>':''} <b>${fmtN(a.qty)}</b>${totTag(T,a.id,a.qty)}</span>`),
               lines(L.t).map(t=>`<span class="it memo">${esc(t)}</span>`));
     const body=ls.length?ls.slice(0,4).join('')+(ls.length>4?`<span class="more">외 ${ls.length-4}개</span>`:''):'<i>–</i>';
     return `<span class="layer">${split?`<b class="ly">${i+1}층</b>`:''}${body}</span>`}).join('')+'</span>';
@@ -1507,6 +1524,7 @@ function qBoxHTML(q){const n=q.bn||0;
 function qItemHTML(q,j,T){const c=qCalc(q),chg=c.used&&!c.bad&&c.total!==q.q0;
   return `<div class="qitem${chg?' chg':''}" data-qi="${j}"><div class="qhead"><span class="nm">${q.pin?'📌 ':''}${esc(q.name)}${q.cat?` <small>${esc(q.cat)}</small>`:''}</span>
     <span class="qnow">지금 <b>${fmtN(q.q0)}</b>개 · 총 ${fmtN(T[q.id]||0)}개</span>${xBtns(q.id)}</div>
+  ${memoInput(q.id)}
   ${qBoxHTML(q)}
   <div class="qio"><button data-qin="1">＋ 입고 (더하기)</button><button data-qout="1"${q.q0>0?'':' disabled'}>－ 출고 (빼기)</button></div>
   <div class="qtip">또는 다시 세어서 전체 수량 맞추기 ↓</div>
@@ -1531,7 +1549,7 @@ function bindQty(P,s,r,c,compact){
   qtyRows(s,r,c).forEach(l=>{const box=P.querySelector(`[data-ql0="${CSS.escape(l.k)}"]`);if(!box)return;
     box.innerHTML=l.rows.map(w=>{const unit=(ITEMMAP[w.id]||{}).unit;const bp=boxPer(l.k,w.id);Q.push({k:l.k,id:w.id,name:w.name,cat:w.cat,pin:w.pin,q0:w.qty,lines:[{b:'',p:bp>0?String(bp):(unit>0?String(unit):'')}],loose:'',bn:0,bp:bp>0?String(bp):''});
       return qItemHTML(Q[Q.length-1],Q.length-1,T)}).join('')});
-  const allIns=()=>[...P.querySelectorAll('.qitem input')];
+  const allIns=()=>[...P.querySelectorAll('.qitem input:not([data-omemo])')];
   const bindItem=el=>{const j=+el.dataset.qi,q=Q[j];
     const refresh=()=>{const cc=qCalc(q);el.classList.toggle('chg',cc.used&&!cc.bad&&cc.total!==q.q0);
       el.querySelector('[data-qres]').innerHTML=cc.bad?'<span class="bad">박스당 수량을 넣어주세요</span>':cc.used?`→ 이 칸 <b>${fmtN(cc.total)}</b>개로${cc.total===q.q0?' (그대로)':''}`:'<span>안 적으면 그대로</span>';
@@ -1565,7 +1583,8 @@ function bindQty(P,s,r,c,compact){
     el.querySelector('[data-qadd]').onclick=()=>{const last=q.lines[q.lines.length-1];q.lines.push({b:'',p:last?last.p:''});redraw(`[data-qb="${q.lines.length-1}"]`)};
     el.querySelectorAll('[data-qdel]').forEach(b=>b.onclick=()=>{q.lines.splice(+b.dataset.qdel,1);redraw()});
     el.querySelectorAll('input').forEach(i=>{i.onfocus=()=>{try{i.select()}catch(e){}};
-      i.onkeydown=e=>{if(e.key!=='Enter')return;e.preventDefault();const a=allIns(),k=a.indexOf(i),nx=a[k+1];if(nx)nx.focus();else{const b=P.querySelector('[data-qsave="1"]');if(b)b.click()}}})};
+      i.onkeydown=e=>{if(e.key!=='Enter')return;e.preventDefault();const a=allIns(),k=a.indexOf(i),nx=a[k+1];if(nx)nx.focus();else{const b=P.querySelector('[data-qsave="1"]');if(b)b.click()}}});
+    bindMemo(el)};
   P.querySelectorAll('.qitem').forEach(bindItem);
   const fb=P.querySelector('[data-qfull="1"]');if(fb)fb.onclick=()=>{drawCell()};
   const sb=P.querySelector('[data-qsave="1"]');if(!sb)return;
@@ -1600,12 +1619,16 @@ function nextQtyCell(s,r,c){const cov=covered(s);
 function editLoc(k){const w=keyIndex()[k];if(!w||w.kind!=='slot'){goLoc(k);return}closePanel();flashCell(w.si,w.r,w.c);cur={r:w.r,c:w.c};openQty()}
 
 /* ---------- 🚫 재고X · 발주 목록 ---------- */
-function orderText(){const o=ORD(),T=totals(),d=new Date();
-  return `[발주 목록] ${d.getMonth()+1}/${d.getDate()}\n`+Object.keys(o).filter(isNeed).sort((a,b)=>o[a].t-o[b].t).map(id=>{const it=ITEMMAP[id]||{name:String(id).split('||')[0],cat:String(id).split('||')[1]||''};
-    return `- ${it.name}${it.cat?' ('+it.cat+')':''} · 현재 ${fmtN(T[id]||0)}개`}).join('\n')}
+/** 발주할 품목(🚫재고X + 📝메모만 있는 것, 발주완료 제외) → 분류별로 묶은 글 */
+function orderIds(){const o=ORD();return [...new Set(Object.keys(o).filter(isNeed).concat(Object.keys(OMEMO()).filter(id=>!isOrd(id))))]}
+function orderText(){const T=totals(),d=new Date(),g={};
+  orderIds().forEach(id=>{const it=ITEMMAP[id]||{name:String(id).split('||')[0],cat:String(id).split('||')[1]||''};(g[it.cat||'기타']=g[it.cat||'기타']||[]).push({id,it})});
+  return `[발주 목록] ${d.getMonth()+1}/${d.getDate()}\n`+Object.keys(g).sort((a,b)=>a.localeCompare(b,'ko')).map(c=>`\n■ ${c}\n`+g[c].sort((a,b)=>String(a.it.name).localeCompare(String(b.it.name),'ko',{numeric:true}))
+    .map(x=>`- ${x.it.name} · 현재 ${fmtN(T[x.id]||0)}개${memoOf(x.id)?' — '+memoOf(x.id):''}`).join('\n')).join('\n')}
 function openOrders(){
   const P=E('panelBody');P.dataset.kind='olist';let q='';
   const draw=()=>{const o=ORD(),all=Object.keys(o).sort((a,b)=>o[b].t-o[a].t),need=all.filter(isNeed),done=all.filter(isOrd).sort((a,b)=>o[b].o-o[a].o),T=totals(),ix=keyIndex();
+    const memoOnly=Object.keys(OMEMO()).filter(id=>!o[id]).sort((a,b)=>OMEMO()[b].t-OMEMO()[a].t),nCopy=orderIds().length;
     const md=t=>{const d=new Date(t);return (d.getMonth()+1)+'/'+d.getDate()};
     const pinsOf=id=>{const ks=[];S.sheets.forEach(s=>Object.keys(s.cells).forEach(ck=>{const x=s.cells[ck];if(x.type!=='slot')return;const[r,c]=ck.split(',').map(Number);
       x.layers.forEach((L,i)=>{if((L.p||[]).some(pr=>pr.id===id))ks.push(String(s.name).trim()+' '+code(r,c)+(x.layers.length>1?' '+(i+1)+'층':''))})}));return ks};
@@ -1613,20 +1636,24 @@ function openOrders(){
     const row=id=>{const it=ITEMMAP[id]||{name:String(id).split('||')[0],cat:''},m=o[id],pins=pinsOf(id);
       return `<div class="orow"><span class="nm" data-oi="${esc(id)}"><b>${esc(it.name)}</b><small class="cat">${esc(it.cat||'')}</small>
         <small>${m.o?'📦 '+md(m.o)+(m.ob?' '+esc(m.ob):'')+' 발주':md(m.t)+(m.by?' '+esc(m.by):'')+' 표시'}${pins.length?' · 📌 '+esc(pins.slice(0,2).join(', '))+(pins.length>2?' 외 '+(pins.length-2):''):''}</small></span>
-        <span class="tq">${fmtN(T[id]||0)}개</span>${xBtns(id)}<button class="xt" data-ooff="${esc(id)}" style="border-color:var(--line);color:var(--sub)">✕</button></div>`};
+        <span class="tq">${fmtN(T[id]||0)}개</span>${xBtns(id)}<button class="xt" data-ooff="${esc(id)}" style="border-color:var(--line);color:var(--sub)" aria-label="표시·메모 지우기">✕</button></div>${memoInput(id)}`};
     P.innerHTML=`<div class="olist"><div class="ph"><h2>🚫 재고X<small>발주 필요 ${need.length} · 발주완료 ${done.length}</small></h2><button class="x" data-o="close">닫기</button></div>
-    ${need.length?`<button class="copy" data-o="copy">📋 발주할 목록 복사 (${need.length}개 · 카톡에 붙여넣기)</button>`:''}
+    ${nCopy?`<button class="copy" data-o="copy">📋 발주할 목록 복사 (${nCopy}개 · 분류별 · 메모 포함)</button>`:''}
     <h4>🚫 발주 필요 (${need.length})</h4><div>${need.map(row).join('')||'<p class="none">발주할 품목이 없어요. 아래에서 찾아 표시하거나, 칸 창의 수량 입력에서 [재고X]를 누르세요.</p>'}</div>
+    ${memoOnly.length?`<h4>📝 메모만 있는 품목 (${memoOnly.length})</h4><div>${memoOnly.map(id=>{const it=ITEMMAP[id]||{name:String(id).split('||')[0],cat:''},m=OMEMO()[id];
+      return `<div class="orow"><span class="nm" data-oi="${esc(id)}"><b>${esc(it.name)}</b><small class="cat">${esc(it.cat||'')}</small><small>${(d=>(d.getMonth()+1)+'/'+d.getDate())(new Date(m.t))}${m.by?' '+esc(m.by):''} 메모</small></span><span class="tq">${fmtN(T[id]||0)}개</span>${xBtns(id)}<button class="xt" data-ooff="${esc(id)}" style="border-color:var(--line);color:var(--sub)" aria-label="메모 지우기">✕</button></div>${memoInput(id)}`}).join('')}</div>`:''}
     ${done.length?`<h4 style="color:#1D4ED8">📦 발주완료 · 입고 대기 (${done.length})</h4><div>${done.map(row).join('')}</div>`:''}
     <h3 style="margin:16px 0 6px;font-size:14px">＋ 품목 찾아서 재고X 표시</h3>
     <input type="search" data-o="q" value="${esc(q)}" placeholder="품명 (예: stt1.3 기판)" autocomplete="off">
     <div data-o="hits">${hits.map(h=>`<div class="orow"><span class="nm"><b>${esc(h.it.name)}</b><small class="cat">${esc(h.it.cat||'')}</small></span><span class="tq">${fmtN(T[h.it.id]||0)}개</span>
       ${xBtns(h.it.id)}</div>`).join('')}</div>
     <div data-o="txt"></div>
-    <p class="note">🚫 재고X → 주문하면 [발주완료] → 입고하거나 수량을 넣으면 자동으로 사라져요. ✕는 표시 지우기.</p></div>`;
+    <p class="note">🚫 재고X → 주문하면 [발주완료] → 입고하거나 수량을 넣으면 자동으로 사라져요. 📝 메모는 지울 때까지 남아요(✕). 복사는 발주 필요 + 메모 있는 품목을 분류별로.</p></div>`;
     P.querySelector('[data-o="close"]').onclick=closePanel;
     const qi=P.querySelector('[data-o="q"]');qi.oninput=()=>{q=qi.value;const pos=qi.selectionStart;draw();const n=P.querySelector('[data-o="q"]');n.focus();try{n.setSelectionRange(pos,pos)}catch(e){}};
-    P.querySelectorAll('[data-ooff]').forEach(b=>b.onclick=()=>{if(setOrdState(b.dataset.ooff,'')){draw();toast('표시를 지웠어요')}});
+    P.querySelectorAll('[data-ooff]').forEach(b=>b.onclick=()=>{const id=b.dataset.ooff,a=!!ORD()[id],m=!!memoOf(id);
+      if(m&&!confirm('이 품목의 발주 메모도 지울까요?\n"'+memoOf(id)+'"'))return;if(a)setOrdState(id,'');if(m)setMemo(id,'');draw();toast('지웠어요')});
+    bindMemo(P,()=>{});
     bindX(P,()=>setTimeout(draw,0));
     P.querySelectorAll('[data-oi]').forEach(b=>b.onclick=()=>openItem(b.dataset.oi));
     const cp=P.querySelector('[data-o="copy"]');if(cp)cp.onclick=()=>{const t=orderText();
@@ -1827,12 +1854,12 @@ function openItem(id){
   P.innerHTML=`<div class="ph"><h2>${esc(c.name)}<small>${esc(c.cat)}</small></h2><button class="x" data-a="close">닫기</button></div>
   <div class="icard" style="padding:0;border:0"><div class="ih"><span>위치 ${c.rows.filter(w=>w.qty).length}곳</span><span class="tot" style="font-size:18px">총 ${fmtN(c.total)}개</span></div>
   ${c.rows.map(w=>`<button class="lr${w.qty?'':' z'}" data-goloc="${esc(w.k)}"><span>${w.pin?'📌 ':''}${esc(w.label)}</span><b>${fmtN(w.qty)}</b></button>`).join('')||'<p class="none">재고 없음</p>'}</div>
-  <div class="acts" style="margin-top:12px">${xBtns(id)}<button data-a="io">재고앱에서 입출고</button>${GAS?'<button data-a="hist">최근 이력 · 취소</button>':''}</div>
+  <div class="acts" style="margin-top:12px">${xBtns(id)}</div>${memoInput(id)}<div class="acts" style="margin-top:6px"><button data-a="io">재고앱에서 입출고</button>${GAS?'<button data-a="hist">최근 이력 · 취소</button>':''}</div>
   <div class="ihist" data-ih hidden></div>`;
   P.querySelector('[data-a="close"]').onclick=closePanel;
   const hb=P.querySelector('[data-a="hist"]');if(hb)hb.onclick=()=>itemHistory(id);
   P.querySelector('[data-a="io"]').onclick=()=>openApp({item:id});
-  bindX(P);
+  bindX(P);bindMemo(P);
   P.querySelectorAll('[data-goloc]').forEach(b=>b.onclick=()=>goLoc(b.dataset.goloc));
   openPanel();
 }
