@@ -336,7 +336,7 @@ window.addEventListener('online',function(){ netBar(); notice('인터넷이 다�
 document.addEventListener('DOMContentLoaded',netBar);
 </script>
 <script>
-var HTML_VERSION = 'v49'; // 업데이트 확인용 (Code.gs의 APP_VERSION과 짝)
+var HTML_VERSION = 'v50'; // 업데이트 확인용 (Code.gs의 APP_VERSION과 짝)
 var DATA = { items: [], staff: [], locations: [], layout: [] };
 var MEMOS = null, MF = { extras: [] }, BUILDS = [], BF = { parts: [] };
 var BOMROWS = null, MEMO_SHOWN = 50, PREFETCHED = false;
@@ -628,7 +628,7 @@ var totFilter = '전체', TOT_SHOWN = 60;
 function setTotFilter(f){ totFilter=f; TOT_SHOWN=60; renderTotal(); }
 function locSortKey(k){ return locDisp(k); }
 function totalCards(){
-  var ords=(window.locApi&&locApi.orders)?locApi.orders():[];
+  var ords=((window.locApi&&locApi.orders)?locApi.orders():[]).concat(Object.keys((window.locApi&&locApi.prodMap)?locApi.prodMap():{}));
   return DATA.items.map(function(it){
     var locs=it.locs||{}, asg=ASSIGN[it.id]||[], rows=[];
     Object.keys(locs).forEach(function(k){ var q=Number(locs[k])||0; if(q) rows.push({k:k, q:q, pin:asg.indexOf(k)>=0}); });
@@ -640,8 +640,8 @@ function totalCards(){
 }
 function renderTotal(){
   var all=totalCards(), sq=val('totSearch').toLowerCase();
-  var OM=(window.locApi&&locApi.orderMap)?locApi.orderMap():{}, ORDS=Object.keys(OM), nX=ORDS.filter(function(id){ return OM[id]==='x'; }).length, fs=['전체','미입력 있음','입력 완료','🚫 재고X','📦 발주완료'];
-  document.getElementById('totFilter').innerHTML=fs.map(function(f){ var col=f==='🚫 재고X'?'#dc2626':f==='📦 발주완료'?'#1d4ed8':'', n=f==='🚫 재고X'?nX:f==='📦 발주완료'?ORDS.length-nX:0;
+  var OM=(window.locApi&&locApi.orderMap)?locApi.orderMap():{}, ORDS=Object.keys(OM), nX=ORDS.filter(function(id){ return OM[id]==='x'; }).length, PM=(window.locApi&&locApi.prodMap)?locApi.prodMap():{}, nP=Object.keys(PM).length, fs=['전체','미입력 있음','입력 완료','🚫 재고X','📦 발주완료','🔧 생산필요'];
+  document.getElementById('totFilter').innerHTML=fs.map(function(f){ var col=f==='🚫 재고X'?'#dc2626':f==='📦 발주완료'?'#1d4ed8':f==='🔧 생산필요'?'#0f766e':'', n=f==='🔧 생산필요'?nP:f==='🚫 재고X'?nX:f==='📦 발주완료'?ORDS.length-nX:0;
     return '<div class="f '+(f===totFilter?'on':'')+'" onclick="setTotFilter(\''+f+'\')"'+(col?' style="border-color:'+col+';'+(f===totFilter?'background:'+col+';color:#fff':'color:'+col)+'"':'')+'>'+f+(n?' '+n:'')+'</div>'; }).join('');
   var pins=0, done=0, sumQ=0; all.forEach(function(c){ c.rows.forEach(function(r){ if(r.pin){ pins++; if(r.q) done++; } }); sumQ+=c.it.total||0; });
   document.getElementById('totSum').innerHTML='<div class="totsum"><span>품목 <b>'+fmt(all.length)+'</b>종</span><span>전체 <b>'+fmt(sumQ)+'</b>개</span><span>📌 지정 칸 입력 <b>'+fmt(done)+'</b> / '+fmt(pins)+'곳</span></div>';
@@ -649,6 +649,7 @@ function renderTotal(){
   var list=all.filter(function(c){ if(tq){ var r=srank(c.it,tq); if(r<0) return false; trank[c.it.id]=r; }
     if(totFilter==='🚫 재고X') return OM[c.it.id]==='x';
     if(totFilter==='📦 발주완료') return OM[c.it.id]==='o';
+    if(totFilter==='🔧 생산필요') return !!PM[c.it.id];
     return totFilter==='전체'||(totFilter==='미입력 있음'?c.todo>0:c.todo===0); });
   list.sort(function(a,b){ return (a.it.name+'').localeCompare(b.it.name+'','ko',{numeric:true}) || (a.it.cat+'').localeCompare(b.it.cat+'','ko'); });
   // 같은 이름은 한 카드로 (분류마다 소제목)
