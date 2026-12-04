@@ -15,6 +15,7 @@ import ExchangeCard from './ExchangeCard';
 import VersionLine from './VersionLine';
 import CategoryBudgetCard from './CategoryBudgetCard';
 import WeeklyReportCard from './WeeklyReportCard';
+import RemindCard from './RemindCard';
 
 interface Props {
   month: MonthKey;
@@ -153,6 +154,9 @@ export default function SettingsView(props: Props) {
           onSetOwner={onSetOwner}
           cardStyle={cardStyle}
         />
+
+        {/* 이 폰에만 적용되는 설정이라 '이 폰은 누구 폰' 바로 아래에 둔다 (v24) */}
+        <RemindCard cardStyle={cardStyle} />
 
         <SyncCard
           sync={settings.sync}
