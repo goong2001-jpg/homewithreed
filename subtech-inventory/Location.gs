@@ -447,9 +447,9 @@ function locSetUnit(p) {
 function locBulkIn(p) {
   p = p || {};
   const loc = String(p.loc || '').trim();
-  if (!loc) throw new Error('입고할 칸을 고르세요.');
-  const rows = (p.rows || []).map(r => ({ id: r.id ? String(r.id) : '', newItem: r.newItem || null, qty: Math.floor(Number(r.qty) || 0), per: Math.floor(Number(r.per) || 0) }));
+  const rows = (p.rows || []).map(r => ({ id: r.id ? String(r.id) : '', newItem: r.newItem || null, qty: Math.floor(Number(r.qty) || 0), per: Math.floor(Number(r.per) || 0), loc: String(r.loc || loc).trim() }));
   if (!rows.length) throw new Error('입고할 품목이 없어요.');
+  rows.forEach(r => { if (!r.loc) throw new Error('입고할 칸을 고르지 않은 줄이 있어요.'); });
   rows.forEach(r => { if (!(r.qty > 0)) throw new Error('수량이 0인 줄이 있어요.'); if (!r.id && !(r.newItem && String(r.newItem.name || '').trim())) throw new Error('품목을 고르지 않은 줄이 있어요.'); });
   const lock = LockService.getScriptLock();
   lock.waitLock(20000);
@@ -468,9 +468,9 @@ function locBulkIn(p) {
       if (ids.indexOf(it.id) < 0) ids.push(it.id);
       if (r.per > 0 && r.qty >= r.per) {
         const full = Math.floor(r.qty / r.per), rem = r.qty - full * r.per;
-        out.push([now, it.id, it.name, it.cat, loc, '입고', full, r.per, full * r.per, full * r.per, staff, memo, '']);
-        if (rem) out.push([now, it.id, it.name, it.cat, loc, '입고', '', '', rem, rem, staff, memo, '']);
-      } else out.push([now, it.id, it.name, it.cat, loc, '입고', '', '', r.qty, r.qty, staff, memo, '']);
+        out.push([now, it.id, it.name, it.cat, r.loc, '입고', full, r.per, full * r.per, full * r.per, staff, memo, '']);
+        if (rem) out.push([now, it.id, it.name, it.cat, r.loc, '입고', '', '', rem, rem, staff, memo, '']);
+      } else out.push([now, it.id, it.name, it.cat, r.loc, '입고', '', '', r.qty, r.qty, staff, memo, '']);
     });
     const log = SpreadsheetApp.getActive().getSheetByName(TAB_LOG);
     log.getRange(log.getLastRow() + 1, 1, out.length, 13).setValues(out);

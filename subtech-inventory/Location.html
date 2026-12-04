@@ -398,6 +398,18 @@
 #locApp .ihist .hr button{min-height:40px;padding:0 14px;border:1.5px solid #B3412E;border-radius:6px;background:transparent;color:#B3412E;font-weight:700}
 #locApp .ihist .hr.off{opacity:.5}#locApp .ihist .hr.off b{text-decoration:line-through}
 /* v44: 수량 입력 창에서 바로 입고·출고 */
+/* 붙여넣기 입고 — 칸 추천·나누기 (v52) */
+#locApp .tools button.inbtn{border-color:#15803D;background:#fff;color:#15803D;font-weight:700}
+#locApp .brow .alloc{margin-top:8px;padding:8px;border-radius:6px;background:var(--bg);border:1px dashed var(--line)}
+#locApp .brow .alloc .ah{font-weight:700;font-size:14px;margin-bottom:4px}
+#locApp .brow .alloc .ah small{font-weight:400;color:var(--sub)}
+#locApp .brow .alloc select{font-size:13px}
+#locApp .brow .alloc input[data-aq]{width:96px;text-align:right;font-weight:700}
+#locApp .brow .alloc .adel{min-width:44px;min-height:44px;border:0;background:none;color:var(--sub);font-size:18px}
+#locApp .brow .aacts{display:flex;gap:6px;flex-wrap:wrap;margin:4px 0}
+#locApp .brow .aacts button{min-height:44px;padding:0 10px;border:1.5px solid var(--line);border-radius:6px;background:var(--slot);font-size:13px;font-weight:700}
+#locApp .brow .aleft{font-size:13px;color:#15803D;font-weight:700}
+#locApp .brow .aleft.bad{color:#B3412E}
 /* 발주 글 · 재고 보고 (v51) */
 #locApp .olist .oline{display:flex;gap:6px;align-items:center;margin:0 0 6px}
 #locApp .olist .oline input,#locApp .olist .oline select{min-height:44px;padding:6px 8px;border:1.5px solid var(--line);border-radius:6px;background:var(--slot);color:var(--ink);font:inherit;font-size:14px;min-width:0}
@@ -484,6 +496,7 @@
     <div class="tools">
       <button data-el="bOut" class="xbtn">🚫 재고X</button>
       <button data-el="bProd" class="pbtn">🔧 생산필요</button>
+      <button data-el="bPasteIn" class="inbtn">📥 입고 붙여넣기</button>
       <button data-el="bQty" class="qbtn">✏️ 수량 입력</button>
       <button data-el="bMore" aria-expanded="false">⚙️ 편집 ▾</button>
       <span class="zoom"><button data-el="zOut" aria-label="칸 작게">가−</button><button data-el="zIn" aria-label="칸 크게">가＋</button></span>
@@ -868,7 +881,7 @@ function renderMerge(){
 }
 
 /* ---------- 칸 ---------- */
-function tap(r,c){if(Date.now()-dragIgnoreClick<450)return;if(mergeMode&&staleBlock())return;const k=K(r,c);if(PIN){pickIn(r,c);return}if(MV){pickDest(r,c);return}if(mergeMode){sel.has(k)?sel.delete(k):sel.add(k);render();return}if(VIEW==='map'&&!QM){VIEW='full';try{localStorage.setItem('subtek-loc-view','full')}catch(e){}flashCell(S.cur,r,c);toast('크게 보는 중 · 위쪽 "배치"를 누르면 전체로 돌아가요');return}cur={r,c};if(QM&&get(sh(),r,c).type==='slot'){openQty();return}openCell()}
+function tap(r,c){if(Date.now()-dragIgnoreClick<450)return;if(mergeMode&&staleBlock())return;const k=K(r,c);if(BPICK){bulkPick(r,c);return}if(PIN){pickIn(r,c);return}if(MV){pickDest(r,c);return}if(mergeMode){sel.has(k)?sel.delete(k):sel.add(k);render();return}if(VIEW==='map'&&!QM){VIEW='full';try{localStorage.setItem('subtek-loc-view','full')}catch(e){}flashCell(S.cur,r,c);toast('크게 보는 중 · 위쪽 "배치"를 누르면 전체로 돌아가요');return}cur={r,c};if(QM&&get(sh(),r,c).type==='slot'){openQty();return}openCell()}
 function doMerge(){
   if(sel.size<2){toast('두 칸 이상 골라주세요');return}
   const s=sh();let r0=99,c0=99,r1=-1,c1=-1;
@@ -913,8 +926,9 @@ function startCellMove(s,r,c,layers){
 }
 function startMove(m){if(GAS&&!stockLoaded&&m.parts.some(p=>p.items.length)){toast('재고 정보를 불러오는 중이에요');return}
   mergeMode=false;sel.clear();MV=m;closePanel();render();toast('받을 칸을 누르세요. 다른 시트 탭으로 가서 골라도 돼요')}
-function endMove(){MV=null;PIN=null;render()}
-function renderMoveBar(){E('moveBar').hidden=!MV&&!PIN;
+function endMove(){MV=null;PIN=null;if(BPICK){const b=BPICK;BPICK=null;render();b.cancel&&b.cancel();return}render()}
+function renderMoveBar(){E('moveBar').hidden=!MV&&!PIN&&!BPICK;
+  if(BPICK){E('hint').hidden=true;E('moveInfo').textContent='📍 입고할 칸을 누르세요 (다른 시트 탭으로 가도 돼요)'}
   if(MV){E('hint').hidden=true;E('moveInfo').textContent='⇄ '+MV.label+' → 받을 칸을 누르세요'}
   else if(PIN){E('hint').hidden=true;E('moveInfo').textContent='＋ "'+PIN.name+'" 입고할 칸을 누르세요'}
   E('qtyBar').hidden=!QM||!!MV||!!PIN||mergeMode;if(QM)E('hint').hidden=true;E('bQty').classList.toggle('on',QM);
@@ -1080,33 +1094,71 @@ function bulkMatch(name,hintCat,cats){
   const sure=!!top&&(top.s>=100||(T.toks.length>0&&top.hit/T.toks.length>=0.6&&(!sec||top.s-sec.s>=1)));
   return {best:sure?top.it.id:null,cands:sc.slice(0,6).map(x=>x.it.id),cat,clean:T.clean,sure};
 }
+/** 입고할 칸 추천 (v52) → [{k, why}]: 📌지정인데 비어 있는 칸 → 📌지정 칸 → 지금 재고 있는 칸 → 비슷한 품목이 있는 칸 */
+function suggestLocs(id,name){
+  const ix=keyIndex(),out=[],seen={};
+  const add=(k,why)=>{if(seen[k]||!ix[k]||ix[k].kind!=='slot')return;seen[k]=1;out.push({k,why})};
+  if(id&&ITEMMAP[id]){const inf=itemInfo(id,ix);
+    inf.rows.filter(w=>w.pin&&!(w.qty>0)).forEach(w=>add(w.k,'📌 지정 칸 · 비어 있음'));
+    inf.rows.filter(w=>w.pin&&w.qty>0).forEach(w=>add(w.k,'📌 지정 칸 · 지금 '+fmtN(w.qty)+'개'));
+    inf.rows.filter(w=>!w.pin&&w.qty>0).sort((a,b)=>b.qty-a.qty).forEach(w=>add(w.k,'지금 '+fmtN(w.qty)+'개 있는 칸'))}
+  similarItems(id&&ITEMMAP[id]?ITEMMAP[id].name:name,id).forEach(it=>itemInfo(it.id,ix).rows.forEach(w=>add(w.k,`비슷한 품목 ${it.name}(${it.cat||'-'}) 칸`)));
+  return out.slice(0,10);
+}
+/** 비슷한 품목: 이름의 세 글자 조각이 많이 겹치는 순 */
+function similarItems(name,exceptId,n){const nm=bnz(name),grams=new Set();for(let i=0;i+3<=nm.length;i++)grams.add(nm.slice(i,i+3));if(!grams.size)return [];
+  return ITEMS.filter(it=>it.id!==exceptId).map(it=>{const n2=bnz(it.name);let sc=0;grams.forEach(g=>{if(n2.includes(g))sc++});return {it,sc}})
+    .filter(x=>x.sc>0).sort((a,b)=>b.sc-a.sc).slice(0,n||6).map(x=>x.it)}
+/* 지도에서 칸 고르기 (일괄 입고 중): BPICK = {cb(key, conv), cancel()} */
+let BPICK=null;
+function bulkPick(r,c){const s=sh(),x=get(s,r,c);
+  if(x.type==='label'){toast('이름표 칸에는 넣을 수 없어요. 보관칸이나 빈 공간을 눌러주세요');return}
+  const b=BPICK;BPICK=null;render();
+  const keys=x.type==='slot'?x.layers.map((L,i)=>slotKey(s,r,c,i)):[slotKey(s,r,c,0)];
+  b.cb(keys,x.type==='slot'?null:{si:S.cur,r,c})}
 function openBulk(key,opts){
   opts=opts||{};
   if(!GAS){toast('일괄 입고는 재고앱의 위치도에서만 돼요');return}
   if(!stockLoaded){toast('재고 정보를 불러오는 중이에요');return}
   const P=E('panelBody');P.dataset.kind='bulk';
-  const back=cur?{si:S.cur,r:cur.r,c:cur.c}:null,cats=bulkCats();
-  let text='',head='',rows=[],pin=true;
-  const label=()=>{const w=keyIndex()[key];return w?locLabel(key,keyIndex()):key};
-  P.innerHTML=`<div class="bulk"><div class="ph"><h2>${shTag()}📋 일괄 입고<small>${esc(label())}</small></h2><button class="x" data-b="close">← 돌아가기</button></div>
+  const back=key&&cur?{si:S.cur,r:cur.r,c:cur.c}:null,cats=bulkCats();
+  let text='',head='',rows=[],pin=true;const conv={}; // conv[칸 키] = 빈 공간 → 보관칸으로 바꿀 칸
+  if(opts.convert)conv[key]=opts.convert;
+  const lbl=k=>{const ix=keyIndex(),w=ix[k];return w?locLabel(k,ix):(conv[k]?String(S.sheets[conv[k].si].name).trim()+' '+code(conv[k].r,conv[k].c)+' (빈 공간 → 보관칸)':k)};
+  P.innerHTML=`<div class="bulk"><div class="ph"><h2>📋 붙여넣기 입고<small>${key?esc(lbl(key)):'칸은 품목마다 추천해요'}</small></h2><button class="x" data-b="close">${back?'← 돌아가기':'닫기'}</button></div>
     ${opts.convert?'<p class="note" style="color:#B3412E">이 칸은 지금 "빈 공간"이라, 저장할 때 <b>보관칸으로 바꿔서</b> 입고해요.</p>':''}
-    <label class="f">입고 문자를 그대로 붙여넣으세요<textarea data-b="text" rows="6" placeholder="예)\n성우실업 인쇄케이스\n- H10 사출 무상호 (25) : 1,000개\n- E-34 케이스 : 200개"></textarea></label>
+    <label class="f">입고 문자를 그대로 붙여넣으세요<textarea data-b="text" rows="6" placeholder="예)\n디에스시스템\n- 온수기커버(HJ1) 가공의뢰(베이지) : 1,080개\n입고되었습니다"></textarea></label>
     <button class="bgo" data-b="parse">🔍 나눠 보기</button>
     <div data-b="rows"></div></div>`;
   const ta=P.querySelector('[data-b="text"]'),box=P.querySelector('[data-b="rows"]');
-  const goBack=()=>{if(back){S.cur=back.si;cur={r:back.r,c:back.c};render();drawCell()}else closePanel()};
+  const goBack=()=>{BPICK=null;if(back){S.cur=back.si;cur={r:back.r,c:back.c};render();drawCell()}else closePanel()};
   P.querySelector('[data-b="close"]').onclick=goBack;
+  const itemOf=r=>r.sel!=='__new'&&ITEMMAP[r.sel]?r.sel:null;
+  /** 품목이 바뀌면 추천 칸 다시, 사용자가 안 건드린 나누기는 추천 1순위 칸에 전부 */
+  const resug=r=>{r.sug=suggestLocs(itemOf(r),r.sel==='__new'?r.newName:r.name);
+    if(!r.allocTouched)r.allocs=key?[{k:key,q:r.qty}]:(r.sug.length?[{k:r.sug[0].k,q:r.qty}]:[{k:'',q:r.qty}])};
   const analyze=()=>{text=ta.value;const pr=parseBulk(text);head=pr.head;const hc=bulkTokens(head,cats).cat;
-    rows=pr.rows.map(r=>{const m=bulkMatch(r.name,hc,cats);
-      const sel=m.best||'__new';return {raw:r.raw,name:r.name,per:sel!=='__new'?(boxPer(key,sel)||0):0,perSet:false,qty:r.qty,on:r.qty>0,sel,cands:m.cands,sure:m.sure,newName:m.clean||r.name,newCat:m.cat||hc||'',find:''}});
+    rows=pr.rows.map(r=>{const m=bulkMatch(r.name,hc,cats),sel=m.best||'__new';
+      let nc=m.cat||hc||'';if(!nc&&sel==='__new'&&cats.includes('케이스')&&/케이스|커버|상판|하판|중판/.test(r.name))nc='케이스'; // 분류 힌트 (모르면 비워 두고 고르게)
+      const o={raw:r.raw,name:r.name,per:sel!=='__new'?(boxPer(key||'',sel)||0):0,perSet:false,qty:r.qty,on:r.qty>0,sel,cands:m.cands,sure:m.sure,newName:m.clean||r.name,newCat:nc,find:'',allocTouched:false,extra:[]};
+      resug(o);return o});
     drawRows();if(!rows.length)toast('수량이 있는 줄을 못 찾았어요. 줄마다 "품명 : 1,000개"처럼 되어 있는지 봐주세요')};
   const total=()=>rows.filter(r=>r.on&&r.qty>0).reduce((t,r)=>t+r.qty,0);
+  const left=r=>r.qty-r.allocs.reduce((t,a)=>t+(+a.q||0),0);
   const bperNote=r=>{if(!(r.per>0))return '비워두면 낱개로 기록';if(!(r.qty>0))return '';const nb=Math.floor(r.qty/r.per),rem=r.qty-nb*r.per;return `→ ${fmtN(nb)}박스${rem?` + ${fmtN(rem)}개`:''}`};
+  const pinned=r=>(r.sug||[]).filter(x=>x.why.startsWith('📌'));
+  const allocHTML=(r,i)=>{const opts=[...new Set([...(r.sug||[]).map(x=>x.k),...r.extra,...r.allocs.map(a=>a.k)].filter(Boolean))],why={};(r.sug||[]).forEach(x=>why[x.k]=x.why);
+    const lf=left(r),pins=pinned(r);
+    return `<div class="alloc"><div class="ah">📍 어디에 넣을까요?${r.sug&&r.sug.length?` <small>추천 ${r.sug.length}곳</small>`:' <small>추천할 칸이 없어요 — 지도에서 골라주세요</small>'}</div>
+      ${r.allocs.map((a,ai)=>`<div class="bl"><select data-ak="${i}:${ai}" aria-label="입고할 칸"><option value=""${a.k?'':' selected'}>칸 고르기…</option>${opts.map(k=>`<option value="${esc(k)}"${k===a.k?' selected':''}>${esc(lbl(k))}${why[k]?' — '+esc(why[k]):''}</option>`).join('')}<option value="__map">🗺 지도에서 고르기…</option></select>
+        <input data-aq="${i}:${ai}" type="number" inputmode="numeric" min="0" value="${a.q||''}" aria-label="이 칸 수량"><span>개</span>${r.allocs.length>1?`<button class="adel" data-adel="${i}:${ai}" aria-label="이 칸 빼기">✕</button>`:''}</div>`).join('')}
+      <div class="aacts"><button data-aadd="${i}">＋ 칸 나누기</button>${pins.length>1?`<button data-aeven="${i}">⚖️ 📌지정 ${pins.length}칸에 똑같이</button>`:''}${r.allocs.length>1?`<button data-ahalf="${i}">➗ 똑같이 나누기</button>`:''}</div>
+      <div class="aleft${lf?' bad':''}" data-aleft="${i}">${lf===0?'✓ 수량이 딱 맞아요':lf>0?`${fmtN(lf)}개 남았어요 — 칸을 나누거나 수량을 고쳐주세요`:`${fmtN(-lf)}개 넘쳤어요`}</div></div>`};
   const drawRows=()=>{
     if(!rows.length){box.innerHTML='';return}
     const st=lastStaff(),staff=STAFF.length?STAFF:[''],on=rows.filter(r=>r.on),nNew=on.filter(r=>r.sel==='__new').length,nChk=on.filter(r=>r.sel!=='__new'&&!r.sure).length;
     box.innerHTML=(head?`<p class="note">제목: <b>${esc(head)}</b> (이력 메모에 남아요)</p>`:'')+
-      rows.map((r,i)=>{const it=ITEMMAP[r.sel],nb=r.per&&r.qty?Math.floor(r.qty/r.per):0,rem=r.per?r.qty-nb*r.per:0;
+      rows.map((r,i)=>{
         const opts2=[...new Set([r.sel,...r.cands].filter(id=>id&&id!=='__new'&&ITEMMAP[id]))];
         return `<div class="brow${r.on?'':' off'}${r.on&&(r.sel==='__new'||!r.sure)?' warn':''}" data-i="${i}">
         <div class="bsrc"><label><input type="checkbox" data-bon="${i}"${r.on?' checked':''}> ${esc(r.raw)}</label></div>
@@ -1115,22 +1167,48 @@ function openBulk(key,opts){
         <div class="bl bper"><span>1박스</span><input data-bp="${i}" type="number" inputmode="numeric" min="0" value="${r.per||''}" placeholder="모름" aria-label="1박스 개수"><span>개</span><span class="bpn" data-bpn="${i}">${bperNote(r)}</span></div>
         ${r.sel==='__find'?`<div class="bl"><input type="search" data-bf="${i}" value="${esc(r.find)}" placeholder="품명으로 찾기 (예: h10 케이스)" autocomplete="off" style="flex:1"></div><div data-bfl="${i}"></div>`:''}
         ${r.sel==='__new'?`<div class="bl"><input data-bn="${i}" value="${esc(r.newName)}" placeholder="새 품명" style="flex:1"><select data-bc="${i}"><option value="">(분류 없음)</option>${cats.slice().sort().map(c=>`<option${c===r.newCat?' selected':''}>${esc(c)}</option>`).join('')}</select></div>`:''}
-        <div class="bnote">${r.sel==='__new'?(r.cands.length?`🆕 새로 등록해요 — <b>비슷한 품목 ${r.cands.length}개</b>가 있으니 맞으면 위 목록에서 고르세요`:'🆕 품목마스터에 없어서 새로 등록해요'):r.sure?'✅ 자동으로 맞췄어요':'⚠️ 비슷한 품목 — 맞는지 확인해 주세요'}</div></div>`}).join('')+
-      `<label class="chk"><input type="checkbox" data-b="pin"${pin?' checked':''}> 📌 이 칸에 지정 (칸에 이름이 보임)</label>
+        <div class="bnote">${r.sel==='__new'?(r.cands.length?`🆕 새로 등록해요 — <b>비슷한 품목 ${r.cands.length}개</b>가 있으니 맞으면 위 목록에서 고르세요`:'🆕 품목마스터에 없어서 새로 등록해요'):r.sure?'✅ 자동으로 맞췄어요':'⚠️ 비슷한 품목 — 맞는지 확인해 주세요'}</div>
+        ${r.on?allocHTML(r,i):''}</div>`}).join('')+
+      `<label class="chk"><input type="checkbox" data-b="pin"${pin?' checked':''}> 📌 넣은 칸에 지정 (칸에 이름이 보임)</label>
       <div class="qacts">${staff.length>1?`<select data-b="staff" aria-label="담당자">${staff.map(n=>`<option${n===st?' selected':''}>${esc(n)}</option>`).join('')}</select>`:''}<button class="bsave" data-b="save">✓ ${on.length}개 품목 · ${fmtN(total())}개 입고</button></div>
       ${nNew||nChk?`<p class="note">${nNew?`새 품목 ${nNew}개 등록`:''}${nNew&&nChk?' · ':''}${nChk?`<b>확인 필요 ${nChk}개</b>`:''}</p>`:''}`;
+    const ij=v=>v.split(':').map(Number);
     box.querySelectorAll('[data-bon]').forEach(c=>c.onchange=()=>{rows[+c.dataset.bon].on=c.checked;drawRows()});
-    box.querySelectorAll('[data-bsel]').forEach(sl=>sl.onchange=()=>{const r=rows[+sl.dataset.bsel];r.sel=sl.value;r.sure=sl.value!=='__new'&&sl.value!=='__find';if(!r.perSet&&ITEMMAP[r.sel])r.per=boxPer(key,r.sel)||0;drawRows();
+    box.querySelectorAll('[data-bsel]').forEach(sl=>sl.onchange=()=>{const r=rows[+sl.dataset.bsel];r.sel=sl.value;r.sure=sl.value!=='__new'&&sl.value!=='__find';if(!r.perSet&&ITEMMAP[r.sel])r.per=boxPer(key||'',r.sel)||0;if(sl.value!=='__find')resug(r);drawRows();
       if(sl.value==='__find'){const f=box.querySelector(`[data-bf="${sl.dataset.bsel}"]`);if(f)f.focus()}});
     box.querySelectorAll('[data-bp]').forEach(q=>q.oninput=()=>{const r=rows[+q.dataset.bp];r.per=nInt(q.value)||0;r.perSet=true;box.querySelector(`[data-bpn="${q.dataset.bp}"]`).textContent=bperNote(r)});
-    box.querySelectorAll('[data-bq]').forEach(q=>q.oninput=()=>{const r0=rows[+q.dataset.bq];r0.qty=nInt(q.value)||0;const pn=box.querySelector(`[data-bpn="${q.dataset.bq}"]`);if(pn)pn.textContent=bperNote(r0);const b=box.querySelector('[data-b="save"]');if(b)b.textContent=`✓ ${rows.filter(r=>r.on).length}개 품목 · ${fmtN(total())}개 입고`});
+    box.querySelectorAll('[data-bq]').forEach(q=>q.oninput=()=>{const r=rows[+q.dataset.bq];r.qty=nInt(q.value)||0;if(r.allocs.length===1)r.allocs[0].q=r.qty;
+      const aq=box.querySelector(`[data-aq="${q.dataset.bq}:0"]`);if(aq&&r.allocs.length===1)aq.value=r.qty||'';
+      const pn=box.querySelector(`[data-bpn="${q.dataset.bq}"]`);if(pn)pn.textContent=bperNote(r);updLeft(+q.dataset.bq);
+      const b=box.querySelector('[data-b="save"]');if(b)b.textContent=`✓ ${rows.filter(r=>r.on).length}개 품목 · ${fmtN(total())}개 입고`});
     box.querySelectorAll('[data-bn]').forEach(q=>q.oninput=()=>{rows[+q.dataset.bn].newName=q.value});
     box.querySelectorAll('[data-bc]').forEach(q=>q.onchange=()=>{rows[+q.dataset.bc].newCat=q.value});
     box.querySelectorAll('[data-bf]').forEach(q=>{const i=+q.dataset.bf,fl=box.querySelector(`[data-bfl="${i}"]`);
       const list=()=>{const v=q.value;rows[i].find=v;const hs=v.trim()?ITEMS.map(it=>({it,r:srank(it,v)})).filter(h=>h.r>=0).sort((a,b)=>a.r-b.r).slice(0,12):[];
         fl.innerHTML=hs.map(h=>`<button class="pick" data-bpk="${esc(h.it.id)}"><span>${esc(h.it.name)}</span><small>${esc(h.it.cat||'')}</small></button>`).join('')||(v.trim()?'<p class="none">맞는 품목이 없어요</p>':'');
-        fl.querySelectorAll('[data-bpk]').forEach(b=>b.onclick=()=>{rows[i].sel=b.dataset.bpk;rows[i].sure=true;if(!rows[i].perSet)rows[i].per=boxPer(key,b.dataset.bpk)||0;rows[i].cands=[b.dataset.bpk].concat(rows[i].cands);drawRows()})};
+        fl.querySelectorAll('[data-bpk]').forEach(b=>b.onclick=()=>{const r=rows[i];r.sel=b.dataset.bpk;r.sure=true;if(!r.perSet)r.per=boxPer(key||'',b.dataset.bpk)||0;r.cands=[b.dataset.bpk].concat(r.cands);resug(r);drawRows()})};
       q.oninput=list;list()}); // 한글 입력 중엔 목록만 다시 그림
+    // 📍 칸 나누기
+    const updLeft=i=>{const r=rows[i],lf=left(r),el=box.querySelector(`[data-aleft="${i}"]`);if(!el)return;el.classList.toggle('bad',lf!==0);
+      el.textContent=lf===0?'✓ 수량이 딱 맞아요':lf>0?`${fmtN(lf)}개 남았어요 — 칸을 나누거나 수량을 고쳐주세요`:`${fmtN(-lf)}개 넘쳤어요`};
+    box.querySelectorAll('[data-ak]').forEach(sl=>sl.onchange=()=>{const[i,ai]=ij(sl.dataset.ak),r=rows[i];r.allocTouched=true;
+      if(sl.value==='__map'){sl.value=r.allocs[ai].k||'';P.dataset.kind='bulk';E('shade').hidden=true;E('panel').hidden=true;
+        BPICK={cb:(keys,cv)=>{if(cv)conv[keys[0]]=cv;r.extra=[...new Set(r.extra.concat(keys))];r.allocs[ai].k=keys[0];openPanel();drawRows();
+            toast(keys.length>1?'칸을 골랐어요 (층은 목록에서 바꿀 수 있어요)':'칸을 골랐어요')},cancel:()=>{openPanel();drawRows()}};
+        render();toast('입고할 칸을 누르세요. 다른 시트 탭으로 가도 돼요');return}
+      r.allocs[ai].k=sl.value});
+    box.querySelectorAll('[data-aq]').forEach(q=>q.oninput=()=>{const[i,ai]=ij(q.dataset.aq),r=rows[i];r.allocTouched=true;r.allocs[ai].q=nInt(q.value)||0;updLeft(i)});
+    box.querySelectorAll('[data-adel]').forEach(b=>b.onclick=()=>{const[i,ai]=ij(b.dataset.adel),r=rows[i];r.allocTouched=true;const q=r.allocs[ai].q||0;r.allocs.splice(ai,1);
+      if(r.allocs.length===1)r.allocs[0].q=r.qty;else if(r.allocs.length)r.allocs[r.allocs.length-1].q=(+r.allocs[r.allocs.length-1].q||0)+q;drawRows()});
+    box.querySelectorAll('[data-aadd]').forEach(b=>b.onclick=()=>{const r=rows[+b.dataset.aadd];r.allocTouched=true;const used=r.allocs.map(a=>a.k);
+      const nx=(r.sug||[]).map(x=>x.k).find(k=>!used.includes(k))||'',lf=left(r);
+      if(lf>0)r.allocs.push({k:nx,q:lf});else{const last=r.allocs[r.allocs.length-1],half=Math.floor((+last.q||0)/2);last.q=(+last.q||0)-half;r.allocs.push({k:nx,q:half})}drawRows()});
+    const even=(r,ks)=>{const n=ks.length,base=Math.floor(r.qty/n),per=r.per>0?r.per:0;
+      // 1박스 개수를 알면 박스 단위로 나누고 남는 건 마지막 칸에
+      let qs=ks.map(()=>per?Math.floor(r.qty/per/n)*per:base);const rest=r.qty-qs.reduce((t,v)=>t+v,0);qs[qs.length-1]+=rest;
+      r.allocs=ks.map((k,j)=>({k,q:qs[j]}));r.allocTouched=true};
+    box.querySelectorAll('[data-aeven]').forEach(b=>b.onclick=()=>{const r=rows[+b.dataset.aeven];even(r,pinned(r).map(x=>x.k));drawRows()});
+    box.querySelectorAll('[data-ahalf]').forEach(b=>b.onclick=()=>{const r=rows[+b.dataset.ahalf];even(r,r.allocs.map(a=>a.k));drawRows()});
     const pc=box.querySelector('[data-b="pin"]');if(pc)pc.onchange=()=>{pin=pc.checked};
     const sv=box.querySelector('[data-b="save"]');if(sv)sv.onclick=()=>save1(sv);
   };
@@ -1140,24 +1218,29 @@ function openBulk(key,opts){
     if(use.some(r=>!(r.qty>0))){toast('수량이 0인 줄이 있어요');return}
     if(use.some(r=>r.sel==='__find')){toast('🔍 다른 품목 찾기에서 품목을 골라주세요');return}
     if(use.some(r=>r.sel==='__new'&&!String(r.newName).trim())){toast('새 품목 이름을 넣어주세요');return}
+    if(use.some(r=>r.allocs.some(a=>!a.k&&(+a.q||0)>0))){toast('📍 칸을 고르지 않은 줄이 있어요');return}
+    const bad=use.find(r=>left(r)!==0);if(bad){toast(`"${bad.name}" 칸별 수량 합이 ${fmtN(bad.qty)}개와 달라요`);return}
     const ss=box.querySelector('[data-b="staff"]'),staff=ss?ss.value:lastStaff();try{if(staff)localStorage.setItem('subtek-staff',staff)}catch(e){}
-    if(opts.convert){const c=opts.convert,y=ensure(S.sheets[c.si],c.r,c.c);if(y.type!=='slot'){y.type='slot';if(!y.layers||!y.layers.length)y.layers=[{t:''}];save()}}
+    // 빈 공간 칸 → 보관칸으로
+    const usedKeys=new Set();use.forEach(r=>r.allocs.forEach(a=>{if(a.k&&(+a.q||0)>0)usedKeys.add(a.k)}));
+    let mapChanged=false;usedKeys.forEach(k=>{const c=conv[k];if(!c)return;const y=ensure(S.sheets[c.si],c.r,c.c);if(y.type!=='slot'){y.type='slot';if(!y.layers||!y.layers.length)y.layers=[{t:''}];mapChanged=true}});
+    if(mapChanged)save();
     btn.disabled=true;btn.textContent='저장 중…';
-    const req=use.map(r=>r.sel==='__new'?{newItem:{name:String(r.newName).trim(),cat:r.newCat},qty:r.qty,per:r.per||0}:{id:r.sel,qty:r.qty,per:r.per||0});
+    const idOf=r=>r.sel==='__new'?(String(r.newName).trim()+'||'+r.newCat):r.sel;
+    const req=[];use.forEach(r=>r.allocs.forEach(a=>{const q=+a.q||0;if(!q||!a.k)return;
+      req.push(Object.assign(r.sel==='__new'?{newItem:{name:String(r.newName).trim(),cat:r.newCat}}:{id:r.sel},{qty:q,per:r.per||0,loc:a.k}))}));
     GAS.withSuccessHandler(res=>{
       (res.items||[]).forEach(it=>{upsertItem(it);if(host())host().itemUpserted(it)});
-      // 맞춘 이름 기억 · 1박스 개수 기억 · 칸에 지정 · 재고X 해제
-      if(!S.alias)S.alias={};
-      const byKey={};(res.items||[]).forEach(it=>byKey[it.id]=it);
-      use.forEach((r,i)=>{const id=r.sel==='__new'?(String(r.newName).trim()+'||'+r.newCat):r.sel;if(!ITEMMAP[id])return;
-        S.alias[bnz(r.name)]=id;if(r.per)rememberPer(key,id,[{boxes:1,per:r.per}]);arrived(id)});
-      const w=keyIndex()[key];
-      if(pin&&w&&w.kind==='slot'){const L=ensure(S.sheets[w.si],w.r,w.c).layers[w.i];L.p=uniqP((L.p||[]).concat(use.map(r=>{const id=r.sel==='__new'?(String(r.newName).trim()+'||'+r.newCat):r.sel;const it=ITEMMAP[id];return it?{id:it.id,name:it.name}:null}).filter(Boolean)))}
+      if(!S.alias)S.alias={};const ix=keyIndex();let arr='';
+      use.forEach(r=>{const id=idOf(r),it=ITEMMAP[id];if(!it)return;S.alias[bnz(r.name)]=id;arr+=arrived(id);
+        r.allocs.forEach(a=>{if(!a.k||!(+a.q>0))return;if(r.per)rememberPer(a.k,id,[{boxes:1,per:r.per}]);
+          const w=ix[a.k];if(pin&&w&&w.kind==='slot'){const L=ensure(S.sheets[w.si],w.r,w.c).layers[w.i];L.p=uniqP((L.p||[]).concat({id:it.id,name:it.name}))}})});
       save();renderGrid();renderStockBar();
-      toast(`${use.length}개 품목 · ${fmtN(use.reduce((t,r)=>t+r.qty,0))}개 입고했어요`+(res.created?` (새 품목 ${res.created}개 등록)`:''));
-      if(w&&w.kind==='slot'){S.cur=w.si;cur={r:w.r,c:w.c};render();drawCell()}else goBack();
+      const nLoc=usedKeys.size;
+      toast(`${use.length}개 품목 · ${fmtN(use.reduce((t,r)=>t+r.qty,0))}개를 ${nLoc}칸에 입고했어요`+(res.created?` (새 품목 ${res.created}개 등록)`:'')+(arr.includes('해제')?' · 재고X·생산필요 정리':''));
+      const w=key&&ix[key];if(w&&w.kind==='slot'){S.cur=w.si;cur={r:w.r,c:w.c};render();drawCell()}else{closePanel();const k0=[...usedKeys][0],w0=k0&&ix[k0];if(w0&&w0.kind==='slot')flashCell(w0.si,w0.r,w0.c)}
     }).withFailureHandler(e=>{btn.disabled=false;btn.textContent=`✓ ${use.length}개 품목 · ${fmtN(total())}개 입고`;toast((e&&e.message)||'입고하지 못했어요')})
-    .locBulkIn({loc:key,rows:req,staff,memo:head});
+    .locBulkIn({loc:key||'',rows:req,staff,memo:head});
   };
   P.querySelector('[data-b="parse"]').onclick=analyze;
   ta.addEventListener('paste',()=>setTimeout(analyze,50)); // 붙여넣으면 바로 나눠 봄 (글 상자는 다시 그리지 않음)
@@ -2014,6 +2097,7 @@ E('bQty').onclick=()=>{if(MV)endMove();mergeMode=false;sel.clear();QM=!QM;render
 E('bQtyEnd').onclick=()=>{QM=false;render()};
 E('bOut').onclick=()=>{if(MV)endMove();openOrders()};
 E('bProd').onclick=()=>{if(MV)endMove();openProds()};
+E('bPasteIn').onclick=()=>{if(MV)endMove();cur=null;openBulk('')};
 E('bMvCancel').onclick=()=>endMove();
 E('bCancel').onclick=()=>{mergeMode=false;sel.clear();render()};
 E('bDoMerge').onclick=doMerge;

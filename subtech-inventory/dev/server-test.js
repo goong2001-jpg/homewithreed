@@ -89,4 +89,12 @@ ok(Object.values(st).every(s => s.total === 0 && s.boxes === 0), '전체 초기�
   ok(master.rows.find(x => x[0] === 'H10 사출 성신||케이스')[3] === 25, '새 품목 기본박스입수 = 25');
   ok(R('computeStock_')['H10 사출 성신||케이스'].locs['A동1층! B2'] === 340, '새 품목 340개 그 칸에');
   throws(() => R('locBulkIn', { loc: 'x', rows: [{ id: 'SV7||기판', qty: 0 }] }), '수량 0 거절'); }
+
+// v52: 한 품목을 여러 칸에 나눠 입고 (줄마다 loc)
+{ const r52 = R('locBulkIn', { loc: '', staff: 't', memo: '디에스시스템', rows: [
+    { newItem: { name: '온수기커버(HJ1) 가공의뢰(베이지)', cat: '케이스' }, qty: 540, per: 0, loc: 'A동1층! B2' },
+    { newItem: { name: '온수기커버(HJ1) 가공의뢰(베이지)', cat: '케이스' }, qty: 540, per: 0, loc: 'B동1층 E14' }] });
+  const st = R('computeStock_')['온수기커버(HJ1) 가공의뢰(베이지)||케이스'];
+  ok(r52.created === 1 && st.locs['A동1층! B2'] === 540 && st.locs['B동1층 E14'] === 540 && st.total === 1080, '1,080개를 두 칸에 540씩 (새 품목은 한 번만 등록)');
+  throws(() => R('locBulkIn', { loc: '', rows: [{ id: 'SV7||기판', qty: 5 }] }), '칸 없는 줄 거절'); }
 console.log(fail ? `\n실패 ${fail}개` : '\n모두 통과'); process.exit(fail ? 1 : 0);
