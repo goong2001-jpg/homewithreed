@@ -59,8 +59,8 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: 22
-      - name: 이력 기록 도구 테스트
-        run: node --test couple-budget/dev/history.test.mjs
+      - name: 이력 기록 도구 · 기록 없을 때 알림 규칙 테스트
+        run: node --test couple-budget/dev/history.test.mjs couple-budget/dev/remind-rule.test.mjs
 
   # Cloudflare Worker: 타입체크 + node --test (Node 22 필요)
   worker:

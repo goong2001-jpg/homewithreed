@@ -1,4 +1,4 @@
-import React, { useCallback, useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import {
   AddMode, DateKey, Expense, GiftDirection, GiftEntry, IncomeEntry, RecurringCandidate, View,
   budgetIdOf,
@@ -10,6 +10,7 @@ import {
 import { defaultPersonId } from './utils/device';
 import { computeInsights } from './utils/insights';
 import { useDevice } from './hooks/useDevice';
+import { ensureRemind } from './utils/remind';
 import { shortWon } from './utils/format';
 import { GIFT_EXPENSE_PREFIX, giftsAsExpenses } from './utils/gifts';
 import { isReportDay, reportAnchor, weeklyReport } from './utils/weekly';
@@ -43,6 +44,8 @@ export default function App() {
   const [addDate, setAddDate] = useState<DateKey | undefined>();
   const { settings, setSync } = useAppSettings();
   const { device, setOwner, dismissRecurring } = useDevice();
+  // '기록 없을 때 알림'(v24)을 켜 뒀는데 크롬 쪽 등록이 사라졌으면 다시 건다 (허락 창은 띄우지 않음)
+  useEffect(() => { void ensureRemind(); }, []);
   const { month, prev, next, goToToday } = useMonthNav();
   const ledger = useLedger(settings.sync, month);
 

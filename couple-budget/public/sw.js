@@ -18,6 +18,64 @@ const MAX_ENTRIES = 60;
 const SCOPE = self.registration.scope;          // …/homewithreed/couple-budget/
 const INDEX = SCOPE;                            // 화면은 이 주소 하나로 저장한다
 
+/*
+ * ── 기록 없을 때 알림 (v24) ─────────────────────────────────────────────
+ * 크롬이 설치된 앱의 서비스워커를 대략 하루 한두 번 깨운다(Periodic Background Sync).
+ * 그때 '이 폰에서 마지막으로 기록한 시각'을 보고 remind-rule.js 규칙대로 알림을 띄운다.
+ * 서버 없음 — 기록 내용은 읽지도 않고, 시각 숫자 두 개만 본다.
+ *
+ * 값은 캐시에 둔다 (서비스워커는 localStorage 를 못 읽는다). 이름이 'couple-budget-shell-' 로
+ * 시작하지 않아서 activate 의 옛 캐시 정리에 지워지지 않는다.
+ *   state    — 앱이 쓴다   { enabled, lastActivityAt }   (src/utils/remind.ts)
+ *   notified — 여기서 쓴다 { lastNotifiedAt }            → 둘이 같은 값을 덮어쓰지 않는다
+ *
+ * ⚠️ importScripts 가 실패해도 이 파일의 다른 기능(오프라인 열기)은 그대로 돌아야 한다.
+ */
+const REMIND_CACHE = 'couple-budget-remind';
+const REMIND_STATE = SCOPE + '__remind/state';
+const REMIND_NOTIFIED = SCOPE + '__remind/notified';
+try { importScripts('remind-rule.js'); } catch (e) { /* 알림만 꺼지고 나머지는 정상 */ }
+
+async function readJson(cache, url) {
+  const res = await cache.match(url);
+  if (!res) return {};
+  try { return await res.json(); } catch (e) { return {}; }
+}
+
+async function checkRemind() {
+  const rule = self.CB_REMIND;
+  if (!rule) return;
+  const cache = await caches.open(REMIND_CACHE);
+  const state = await readJson(cache, REMIND_STATE);
+  const notified = await readJson(cache, REMIND_NOTIFIED);
+  const now = Date.now();
+  const d = rule.decide(state, notified, now);
+  if (!d.send) return;
+  await self.registration.showNotification(d.title, {
+    body: d.body,
+    tag: rule.TAG,                     // 같은 알림이 여러 개 쌓이지 않고 바뀐다
+    icon: SCOPE + 'icon-192.png',
+    badge: SCOPE + 'icon-192.png',
+    data: { url: SCOPE },
+  });
+  await cache.put(REMIND_NOTIFIED, new Response(JSON.stringify({ lastNotifiedAt: now })));
+}
+
+self.addEventListener('periodicsync', event => {
+  if (self.CB_REMIND && event.tag === self.CB_REMIND.TAG) event.waitUntil(checkRemind().catch(() => {}));
+});
+
+// 알림을 누르면 이미 열린 앱이 있으면 그 창으로, 없으면 새로 연다
+self.addEventListener('notificationclick', event => {
+  event.notification.close();
+  event.waitUntil((async () => {
+    const wins = await self.clients.matchAll({ type: 'window', includeUncontrolled: true });
+    const mine = wins.find(w => w.url.startsWith(SCOPE));
+    if (mine) return mine.focus();
+    return self.clients.openWindow(SCOPE);
+  })());
+});
+
 self.addEventListener('install', event => {
   event.waitUntil((async () => {
     try {

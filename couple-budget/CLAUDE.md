@@ -4,7 +4,7 @@
 
 ## 핵심 규칙
 
-1. **사용자 데이터를 지키기** — localStorage 키(`src/utils/storage.ts` 의 `KEYS`), Firestore 경로 `rooms/{코드}/{컬렉션}`, id 형식(`p1`, `budget-식비`)은 바꾸지 않는다. 삭제는 툼스톤(`deleted: true`)만. 필드는 더하기만 하고 옛 기록(필드 없음)을 처리한다.
+1. **사용자 데이터를 지키기** — localStorage 키(`src/utils/storage.ts` 의 `KEYS`), Firestore 경로 `rooms/{코드}/{컬렉션}`, id 형식(`p1`, `budget-식비`)은 바꾸지 않는다. 삭제는 툼스톤(`deleted: true`)만. 필드는 더하기만 하고 옛 기록(필드 없음)을 처리한다. 이 폰 전용 알림 캐시 `couple-budget-remind`(v24)의 이름·주소·태그는 `src/utils/remind.ts`·`public/sw.js`·`public/remind-rule.js` 세 곳이 같아야 한다.
 2. **주소·구조 유지** — `package.json` `homepage` = `/homewithreed/couple-budget/`, 기본(배포) 브랜치 = `claude/intelligent-cannon-txjx76`. `deploy.yml`·`ci.yml` 은 모든 앱이 같이 쓴다 — 다른 앱 단계는 건드리지 않는다.
 3. **커밋 메시지** — 첫 줄 `vNN: 무엇을 바꿨는지` (다음 번호 = CHANGELOG 맨 위 + 1), 본문은 `- ` 목록으로 사용자 말로. squash 병합 때 `commit_title`·`commit_message` 를 직접 넣는다.
 4. **`CHANGELOG.md` 는 손대지 않는다** — 배포 성공 뒤 Actions 가 커밋 메시지로 자동 기록한다. **푸시 전에 `git pull --rebase origin claude/intelligent-cannon-txjx76`** (봇 커밋이 들어와 있을 수 있다).

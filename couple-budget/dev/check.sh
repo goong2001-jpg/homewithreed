@@ -33,10 +33,10 @@ if echo "$out" | grep -q "Tests:.*failed"; then
 elif summary=$(echo "$out" | grep -E "^Tests:"); then ok "$(echo "${summary#Tests:}" | xargs)"
 else bad "단위 테스트를 돌리지 못했습니다"; echo "$out" | tail -15; fi
 
-step "이력 자동 기록 도구 테스트"
-if out=$(node --test dev/history.test.mjs 2>&1); then
+step "Node 테스트 (이력 자동 기록 도구 · 기록 없을 때 알림 규칙)"
+if out=$(node --test dev/history.test.mjs dev/remind-rule.test.mjs 2>&1); then
   ok "$(echo "$out" | grep -E '^# pass' | sed 's/# pass /통과 /')건"
-else bad "dev/history.test.mjs 실패"; echo "$out" | grep -E "^not ok" | head; fi
+else bad "dev/*.test.mjs 실패"; echo "$out" | grep -E "^not ok" | head; fi
 
 step "문서"
 for f in HANDOFF.md CLAUDE.md CHANGELOG.md README.md; do
@@ -67,6 +67,13 @@ else
 
   step "브라우저 스모크 (실제 빌드를 배포 경로로 띄워서 클릭)"
   node dev/smoke.mjs && pass=$((pass+1)) || { fail=$((fail+1)); failed+=("브라우저 스모크"); }
+
+  # 알림은 화면 있는 크롬이어야 확인된다 (headless 는 알림 권한을 안 준다) → xvfb 로 띄운다
+  step "기록 없을 때 알림 (실제 크롬에서 서비스워커를 깨워 확인)"
+  if [[ -n "${DISPLAY:-}" ]]; then remind=(node dev/remind-e2e.mjs)
+  elif command -v xvfb-run >/dev/null; then remind=(xvfb-run -a node dev/remind-e2e.mjs)
+  else remind=(node dev/remind-e2e.mjs); fi          # 화면이 없으면 스스로 건너뛴다
+  "${remind[@]}" && pass=$((pass+1)) || { fail=$((fail+1)); failed+=("기록 없을 때 알림"); }
 fi
 
 echo

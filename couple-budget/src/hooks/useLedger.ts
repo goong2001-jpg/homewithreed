@@ -9,6 +9,7 @@ import { localWinners, mergeById } from '../utils/merge';
 import { Backup } from '../utils/backup';
 import { addMonths, monthIncome, monthOf } from '../utils/budget';
 import { newId } from '../utils/id';
+import { markActivity } from '../utils/remind';
 import { useSync } from './useSync';
 
 /**
@@ -142,6 +143,9 @@ export function useLedger(sync: SyncSettings, month: MonthKey) {
       return next;
     });
     push(coll, rec);
+    // '기록 없을 때 알림'(v24)의 기준 시각. 여기는 이 폰에서 직접 적은 것만 지나간다 —
+    // 상대 폰에서 넘어온 기록은 mergeIn 으로 들어와서 세지 않는다
+    if (coll === 'expenses' || coll === 'incomes' || coll === 'gifts') markActivity();
   }, [push]);
 
   /**

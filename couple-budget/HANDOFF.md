@@ -1,6 +1,6 @@
 # 인수인계 — 우리집 하루수입 가계부 (couple-budget)
 
-> 마지막 정리: **2026-11-14 · v23** · 이 문서는 다음 작업자(사람이든 다른 AI 모델이든)가
+> 마지막 정리: **2026-12-04 · v24** · 이 문서는 다음 작업자(사람이든 다른 AI 모델이든)가
 > 이 앱을 처음 보고도 안전하게 이어서 고칠 수 있게 쓴 것이다. 작업 전에 끝까지 읽는다.
 
 ---
@@ -52,6 +52,7 @@ homewithreed 저장소의 couple-budget(우리집 하루수입 가계부) 작업
 - **localStorage 키** (`src/utils/storage.ts` 의 `KEYS`) — 이름 변경·삭제 금지
   `couple_budget_persons` · `couple_budget_incomes` · `couple_budget_fixed` · `couple_budget_expenses` · `couple_budget_gifts` · `couple_budget_budgets` · `couple_budget_settings` · `couple_budget_seeded_room`
   그리고 **이 폰 전용** `couple_budget_device` (`src/utils/device.ts`, v17) — 이 폰 주인·'아니에요'라고 한 반복 지출. **동기화·백업에 넣지 않는다** (기기의 성질이라 넘기면 두 폰이 서로 덮어쓴다)
+- **이 폰 전용 캐시 `couple-budget-remind`** (v24, '기록 없을 때 알림') — localStorage 가 아니라 **Cache Storage** 에 둔다(서비스워커는 localStorage 를 못 읽는다). 주소 `…/couple-budget/__remind/state`(앱이 씀: `enabled`·`lastActivityAt`)·`__remind/notified`(서비스워커가 씀: `lastNotifiedAt`). 캐시 이름·주소·태그 `couple-budget-remind` 는 `src/utils/remind.ts`·`public/sw.js`·`public/remind-rule.js` 세 곳이 **같아야** 한다. 동기화·백업 금지. 이름이 `couple-budget-shell-` 로 시작하면 sw.js 의 옛 캐시 정리에 지워지니 바꾸지 말 것
 - **Firestore 경로** — `rooms/{우리집코드}/{persons|incomes|fixedExpenses|expenses|gifts|budgets}/{id}` 컬렉션 이름 변경 금지
 - **id 형식** — 기본 사람 `p1`·`p2`, 카테고리 예산 `budget-식비` (카테고리에서 정해지는 id 라 두 폰이 같은 문서로 합쳐진다). 바꾸면 중복이 생긴다
 - **삭제는 툼스톤** — `deleted: true` + `updatedAt` 갱신으로만 지운다. 배열에서 빼거나 Firestore 문서를 진짜로 지우면 **상대 폰에서 되살아난다**
@@ -70,6 +71,7 @@ homewithreed 저장소의 couple-budget(우리집 하루수입 가계부) 작업
 - 경조사(`gifts`) 중 **낸 돈(out)은 쓴 돈**이다 — 저금통에서 빠진다(v19, 사용자 결정). **받은 돈(in)** 과 카테고리 예산(`budgets`)은 저금통 계산에 넣지 않는다 (3-3 참고)
 - 낸 경조사비를 **지출로 따로 저장하지 않는다** — `giftsAsExpenses()` 가 볼 때마다 지출 줄을 만든다(id `gift:…`, `giftId`). 저장하면 두 번 빠지거나 한쪽만 고쳐져 어긋난다. 저장·백업·반복 지출 찾기에는 `ledger.expenses`, 계산·내역에는 `App.tsx` 의 `spendRows`
 - `public/sw.js` (v17, 오프라인 열기) — **화면(index.html)은 항상 네트워크 먼저**라는 규칙을 바꾸지 않는다. 저장본을 먼저 쓰게 바꾸면 "새로고침해도 옛 버전"이 된다. 범위는 이 앱 폴더뿐
+- `public/sw.js` 의 `importScripts('remind-rule.js')` 는 **try 로 감싼 채** 둔다 (v24) — 규칙 파일을 못 읽어도 서비스워커 설치가 실패하면 안 된다(오프라인 열기까지 같이 죽는다). `dev/remind-e2e.mjs` 가 '오프라인용 저장이 그대로 된다'로 지킨다
 - 앱 안의 Firebase 설정 안내 문구는 사용자가 실제로 4번 막혔던 끝에 맞춘 것이다(3-4). 콘솔 화면을 확인하지 않고 추측으로 바꾸지 않는다
 
 ### 2-3. 버전 올리는 법 · 커밋 메시지 규칙
@@ -157,6 +159,7 @@ homewithreed 저장소의 couple-budget(우리집 하루수입 가계부) 작업
 | `src/utils/backup.ts` | 파일로 주고받기 형식(v2) 만들기·읽기·요약 |
 | `src/utils/roomCode.ts` | Firebase 설정 붙여넣기 파싱, 우리집 코드 생성·검사 |
 | `src/utils/insights.ts` | 저금통 화면 '살펴볼 점' 계산 (v23) — ① 이 속도면 월말에 ② 지난 석 달 **같은 날짜까지** 평균보다 많이 쓴 카테고리 ③ 자잘하게 자주 쓴 것 ④ 고정지출 비중. 기준값(20%·2만원·5번 등)은 파일 위쪽 상수. 남들 평균과는 비교하지 않는다(사용자와 합의) |
+| `src/utils/remind.ts` · `public/remind-rule.js` · `RemindCard` | **기록 없을 때 알림** (v24). `remind.ts` = 앱 쪽(마지막 기록 시각 적기 `markActivity`·켜기/끄기·이 폰에서 되는지), `remind-rule.js` = 보낼지 말지 순수 함수(서비스워커가 읽고 node 로 시험), `RemindCard` = 설정 카드('이 폰은 누구 폰' 아래). 기준 시각은 `useLedger` 의 `commit`(이 폰에서 직접 저장한 지출·수입·경조사)에서만 갱신 |
 | `src/utils/smsParse.ts` | 카드 문자·알림에서 금액·가게·날짜를 뽑고 카테고리를 짐작 (v21). **외부로 보내지 않고 저장도 안 한다.** 새 카드 형식은 여기 규칙 + 테스트에 추가 |
 | `src/utils/format.ts` | 원 표시, 날짜 라벨, 금액 입력 콤마 |
 | `src/utils/storage.ts` | localStorage 키 목록 + 안전한 load/save |
@@ -176,9 +179,10 @@ homewithreed 저장소의 couple-budget(우리집 하루수입 가계부) 작업
 | `TabBar` · `MonthHeader` · `SyncBadge` · `Toast` | 공용 |
 | **문서·도구 (앱 기능과 무관)** | |
 | `HANDOFF.md` · `CLAUDE.md` · `CHANGELOG.md` · `README.md` | 인수인계 · AI 작업 규칙 · 자동 이력 · 사용자용 설명(Firebase 설정법 포함) |
-| `public/sw.js` | 오프라인에서도 앱이 열리게 하는 서비스워커 (2-2 의 규칙) |
+| `public/sw.js` | 오프라인에서도 앱이 열리게 하는 서비스워커 (2-2 의 규칙) + v24 `periodicsync` 를 받아 알림, 알림 누르면 앱 열기 |
 | `dev/check.sh` | 한 줄 점검 (4-2) |
 | `dev/smoke.mjs` | 실제 빌드를 배포 경로로 띄워 브라우저로 클릭해 보는 점검 |
+| `dev/remind-rule.test.mjs` · `dev/remind-e2e.mjs` | 알림 규칙 단위 테스트(12건) · 화면 있는 크롬(xvfb)에서 서비스워커를 깨워 알림이 뜨는지 끝까지 확인(15항목) |
 | `dev/history.mjs` · `changelog.mjs` · `record-changelog.sh` · `version-json.mjs` · `history.test.mjs` | 자동 이력·버전 표시 도구와 그 테스트 |
 
 ### 3-2. 데이터 구조 (`src/types/index.ts`)
@@ -209,6 +213,7 @@ homewithreed 저장소의 couple-budget(우리집 하루수입 가계부) 작업
 - **둘이 쓰는 세 단계** — ① 혼자(설정 0) ② 파일로 주고받기(서버 0) ③ 본인 Firebase(실시간). **저장소 주인이 남의 데이터를 갖지 않는 구조**가 사용자 요구였다 — 공용 Firebase 를 만들어 주지 말 것
 - **낸 경조사비는 쓴 돈, 받은 돈은 장부에만** (v19) — 처음엔 "축의금 때문에 저금통이 빨개지면 신호가 틀려진다"고 전부 분리했지만, 사용자가 **경조사비를 따로 떼어 두지 않고 생활비에서 낸다**고 해서 낸 돈만 지출로 넣었다. 이미 적어둔 과거 경조사도 그 달 지출에 들어간다. 받은 돈(아이 용돈 등)은 우리가 쓸 돈이 아니라 계속 뺀다. 카테고리 상한은 스스로의 약속일 뿐 저금통과 무관
 - **안 적은 날 = 안 쓴 날로 계산된다** — 그래서 홈이 "N일째 기록이 없어요"라고 묻는다(v17). 어제부터 거꾸로 **연달아** 빈 날만, 이번 달 안에서만, 첫 기록 이후만 센다. 계산 자체는 그대로다(표시는 0원)
+- **기록 없을 때 알림** (v24, 서버 없음) — 크롬은 **설치된 앱**의 서비스워커를 대략 하루 한두 번 깨운다(Periodic Background Sync, 안드로이드 크롬). 깨면 `remind-rule.js` 규칙: 켜져 있고 · **이 폰에서** 마지막 기록 뒤 24시간 넘고 · 낮 9~21시 · 하루 한 번 · 7일 넘게 비면 그만. '기록' = 이 폰에서 직접 저장한 지출·수입·경조사·'안 썼어요'. 상대 폰에서 넘어온 기록은 안 센다(그래서 폰마다 따로 켠다). **언제 깨울지는 크롬이 정한다** — 몇 시간 늦거나 배터리 절약 중엔 안 올 수 있다. 사용자에게 그대로 말했다. 아이폰·설치 안 한 크롬은 안 됨 → 설정 카드가 이유와 방법을 보여준다
 - **반복 지출 제안** — 같은 내용·금액이 석 달 연속 달마다 딱 한 번이면 고정지출로 옮기자고 권한다. 옮기면 **마지막으로 적은 달의 다음 달부터** 시작(두 번 빠지지 않게)
 
 ### 3-3b. 화면 디자인 규칙 (v20 — 사용자가 시안 두 개 중 고른 것)
@@ -254,6 +259,9 @@ homewithreed 저장소의 couple-budget(우리집 하루수입 가계부) 작업
 | 클라우드 세션에서 배포 사이트가 안 열림 | 세션 프록시가 `github.io`·Actions 아티팩트를 막음, `gh` 미로그인 | 배포 확인은 GitHub MCP(Actions 실행·로그)로. version.json 은 Actions 로그에 찍힌다 |
 | 백업 파일 버전 | v13 때는 "옛 앱 호환"을 이유로 v1 유지 → v15 에서 v2 로 올림 | 지금 v2. 옛 폰이 새 파일을 받으면 "상대방 앱이 더 최신"→ 새로고침 안내. v1 파일은 계속 읽는다 |
 | firebase 12 설치 실패 | 12 는 Node 20+ (당시 CI Node 18) | `firebase@^11` 유지. CI 는 지금 Node 22 지만 올릴 이유가 생기기 전엔 그대로 |
+| 알림 테스트가 headless 크롬에서 안 됨 (v24) | headless 는 알림 권한을 주지 않고(`No notification permission`), `periodicSync.register` 도 실패한다. CDP `Browser.grantPermissions` 는 `browserContextId` 를 안 넣으면 **다른 프로필**에 들어간다 | 화면 있는 크롬을 `xvfb-run -a` 로 띄운다. 권한은 컨텍스트 id 와 함께, 깨우기는 `ServiceWorker.dispatchPeriodicSyncEvent`. `dev/remind-e2e.mjs` 참고 |
+| 테스트가 엉뚱한 이유로 통과 (v24) | 시험용 도우미가 두 번째 인자를 버려서 '30시간 전으로 바꾸기'가 실제로 안 됐다 — 그런데 '기록하면 시각이 지금으로'는 원래 지금이라 통과했다 | 상태를 바꾸는 단계는 **바뀐 값을 한 번 찍어 보고** 넘어간다. 실패한 한 줄만 보지 말고 같이 통과한 줄도 의심 |
+| "푸시 서버가 이미 있다"고 잘못 안내 (v24 직전) | 저장소의 `habit-push`(Cloudflare Worker)는 코드만 있고 **한 번도 배포된 적 없다** — KV id 가 자리표시자, 배포 1번 실패, `habit-talk` 의 서버 주소가 비어 있음 | 서버를 쓰는 기능을 제안하기 전에 실제로 돌고 있는지(Actions 실행·설정값) 먼저 본다. 켜려면 사용자가 Cloudflare 가입·키·KV 를 해야 한다 |
 | **모든 앱 배포가 `test` 에서 실패** (2026-11 발견) | GitHub `ubuntu-latest` 가 26.04 로 바뀌어 `ci.yml` 의 정적 앱 스모크가 playwright 1.56.1 설치를 못 함. 이 작업이 배포 관문이라 저장소 전체가 막혔다 (10-24 이후 배포 0건) | v16 에서 `static` 작업만 `runs-on: ubuntu-24.04` 로 고정. 24.04 가 내려가기 전에 playwright 를 올리고 고정을 풀어야 한다. **`test` 실패는 이 앱 탓이 아닐 수 있다** — 실패한 작업 이름부터 본다 |
 
 ---
@@ -274,7 +282,7 @@ cd couple-budget && npm ci
 ### 4-2. 테스트 — 명령 한 줄
 
 ```bash
-bash couple-budget/dev/check.sh          # 전부 (약 1~2분)
+bash couple-budget/dev/check.sh          # 전부 (약 40초~2분)
 bash couple-budget/dev/check.sh --quick  # 단위 테스트만 (빌드·브라우저 생략)
 ```
 
@@ -283,11 +291,12 @@ bash couple-budget/dev/check.sh --quick  # 단위 테스트만 (빌드·브라�
 | Node 버전 | 22 권장 (CI 와 같음), 18 이상 필수 |
 | 의존성 | `node_modules` 없으면 `npm ci` |
 | 단위 테스트 | `src/**/*.test.ts` — 계산·병합·백업·주간 리포트·경조사 (v23 기준 **252건**) |
-| 이력 도구 테스트 | `dev/history.test.mjs` — 임시 git 저장소로 기록·중복 방지·따라잡기 (18건) |
+| Node 테스트 | `dev/history.test.mjs` — 임시 git 저장소로 기록·중복 방지·따라잡기 (18건) · `dev/remind-rule.test.mjs` — 알림 규칙 (12건). CI(`couple-budget-dev`)도 둘 다 돌린다 |
 | 문서 | HANDOFF·CLAUDE·CHANGELOG·README 있음, CHANGELOG 자동 표시 있음 |
 | 배포 빌드 | `CI=true` (경고 = 실패, CI 와 같은 조건) |
 | 빌드 결과 | firebase·xlsx 가 메인 번들 밖, 메인 번들 gzip 200KB 미만(지금 ~100KB), 배포 경로 `/homewithreed/couple-budget/` |
 | 브라우저 스모크 | 실제 빌드를 배포 경로로 띄워 탭 5개 순회 → 내역 안 TOP5 → 수입 입력 → 하루 금액 → 지출 입력·저장 알림 → 저장 후 하나 더·어제 날짜 → 이 폰 주인 기억 → 새로고침 유지 → **오프라인으로 다시 열기** → 경조사 탭 → 390px 가로 스크롤 없음 → 콘솔 오류 0. playwright 가 없으면 건너뜀 (`npm i --no-save playwright && npx playwright install chromium`) |
+| 기록 없을 때 알림 | `dev/remind-e2e.mjs` — **화면 있는 크롬**(없으면 `xvfb-run` 으로 자동)에서: 설치 전엔 안내만 → 켜기·등록 → 켜자마자 조용 → 30시간 비면 알림 → 같은 날 한 번 → 기록하면 멈춤 → 미리 보기 → 끄기 → 오프라인 저장 회귀. 화면도 xvfb 도 없으면 건너뜀. 브라우저 시간대를 '지금이 오후 1시'인 곳으로 잡는다(규칙이 낮에만 보내서) |
 
 화면을 바꿨다면 **폰 폭(390px)으로 직접 눌러 보는 것**까지가 테스트다. 날짜에 따라 숫자가 바뀌는 화면은 `Date` 를 고정해서 본다.
 개발 서버: `cd couple-budget && BROWSER=none PORT=3111 npx react-scripts start` → http://localhost:3111/homewithreed/couple-budget/
@@ -347,6 +356,7 @@ GitHub MCP 로:
 
 | 버전 | 날짜(KST) | PR | 내용 |
 |---|---|---|---|
+| v24 | 2026-12-04 | — | 기록 없을 때 알림 — 이 폰에서 하루 넘게 기록이 없으면 낮에 한 번 폰 알림 (서버 없음, 크롬 설치 앱만) |
 | v23 | 2026-11-14 | — | 저금통 화면 '살펴볼 점' — 월말 예상, 평소보다 많이 쓴 카테고리, 자잘한 지출, 고정지출 비중 (이 폰 안에서만 계산) |
 | v22 | 2026-11-14 | #66 | 금액이 올림돼 보이던 것 고침 (23,500원이 "2.4만원"으로 보였음 — 저장값은 원래 맞았다) |
 | v21 | 2026-11-13 | #65 | 카드 문자·알림 붙여넣기로 지출 칸 채우기 (이 폰 안에서만 해석, 외부 API 없음). 직접 입력은 그대로 |
@@ -378,6 +388,8 @@ GitHub MCP 로:
 아직 안 한 것:
 
 1. **카드 문자 붙여넣기 넓히기** — v21 에서 붙여넣기는 됐다(사용자가 쓰는 두 형식: 항목이 한 줄씩 오는 카드 문자, 토스뱅크 한 줄형). 다른 카드 문자가 안 맞으면 `smsParse.ts` 에 규칙 추가. 사람은 못 알아낸다(이름이 가려져 옴) → 이 폰 주인으로 채운다. 여러 건 한 번에 붙여넣기는 안 됨. 공유 메뉴로 바로 받기(`share_target`)는 안드로이드만 돼서 보류
+   → **(2026-12-04) 두 사람 다 안드로이드, 결제 알림은 문자·카드사 앱 알림 둘 다 온다.** 사용자가 "결제 알림 오면 바로 입력하라고 알려주기"를 물었고, 어려우면 **보류**하기로 했다. 웹앱은 문자·다른 앱 알림을 직접 못 읽는다. 할 수 있는 길: ① `share_target`(문자 꾹 → 공유 → 가계부, 반자동) ② MacroDroid 같은 자동화 앱이 카드 알림을 읽어 `…/couple-budget/#sms=<내용>` 으로 앱을 열고, 앱은 `#` 뒤를 `smsParse` 에 넘겨 칸만 채우기 (`#` 뒤는 서버로 안 간다 — 읽은 뒤 주소에서 지울 것). 앱 쪽 작업은 작지만 사용자가 자동화 앱을 설정해야 한다
+1-1. **기록 없을 때 알림 반응 보기** (v24) — 실제 폰에서 오는지는 아직 모른다(크롬이 깨우는 주기가 사이트 사용 빈도에 따라 달라짐). 너무 안 오면: 진짜 푸시 서버(`habit-push` 를 켜는 것, Cloudflare 설정 필요)로 바꾸는 안. 너무 잦거나 시간대가 불편하면 `remind-rule.js` 의 상수만 고친다
 2. **중간에 빈 날** — 지금 알림은 어제부터 거꾸로 *연달아* 빈 날만 본다. 어제는 적고 그제를 빼먹은 경우는 안 알려준다 (일부러 단순하게 시작. 사용자 반응 보고 넓힐지 결정)
 3. **수입·경조사에도 '저장 후 하나 더'** — 지출에만 넣었다
 4. v17 반응 확인 — 탭 5개·홈 순서가 불편하다고 하면 되돌리기 쉽다 (`TabBar.tsx` 의 `TABS`, `HomeView.tsx` 순서)
@@ -395,6 +407,7 @@ GitHub MCP 로:
 - [ ] 새 버전이 배포되면 **두 폰 모두 새로고침** (설정 탭 맨 아래 버전 줄이 같은지 보면 된다)
 - [ ] **설정 → 우리 부부 → "이 폰은 누구 폰인가요?"** 를 각자 폰에서 한 번씩 고르기 (v17)
 - [ ] 두 폰 모두 **홈 화면에 추가**해서 쓰기 (매번 주소 치는 게 입력을 막는 가장 큰 벽)
+- [ ] **각자 폰에서** 설정 → '기록 없을 때 알림' 켜기 (v24). 크롬 ⋮ → '앱 설치'로 설치한 **그 아이콘으로 열어야** 켜진다. 켠 뒤 '알림 미리 보기'로 확인. *켰는지·실제로 오는지 확인 안 됨*
 - [ ] **우리집 코드**를 안전한 곳에 적어두기 — 잃어버리면 새 폰을 같은 방에 못 붙인다
 - [ ] 가끔 **설정 → Excel 내보내기** 백업 (동기화 안 쓰면 폰 브라우저 데이터가 유일한 사본)
 - [ ] `goong2001` 주소 숨길지 결정 (6장)
