@@ -133,25 +133,94 @@ export function speakBook(text: string, onWord?: (charIndex: number) => void, on
   speak(text, { rate: 0.68, onBoundary: onWord, onEnd });
 }
 
-/** 한국어 목소리 (한자 훈음 읽기용) */
+// ── 한국어 읽기 (한자 훈음) ─────────────────────────────────────
+// 기기마다 한국어 목소리 상황이 달라서, 영어보다 조심스럽게 읽는다.
+//  - 목소리 목록이 아직 비어 있으면 잠깐 기다렸다가 읽는다
+//  - 읽던 소리가 있을 때만 끊는다 (일부 안드로이드는 끊자마자 읽으면 무시한다)
+//  - 1.5초 안에 읽기가 시작되지 않으면 목소리를 지정하지 않고 한 번 더 시도한다
+//  - 그래도 안 되면 "한국어 읽기 실패"로 알려 화면이 안내를 띄운다
+
+/** 'ko_KR' 같은 표기도 'ko-kr' 로 맞춘다 */
+const normLang = (l: string) => (l || '').toLowerCase().replace('_', '-');
+
+/** 기기에 있는 한국어 목소리 */
+export function koreanVoices(): SpeechSynthesisVoice[] {
+  if (!speechSupported()) return [];
+  const voices = voiceCache.length ? voiceCache : refreshVoices();
+  return voices.filter(v => normLang(v.lang).startsWith('ko'));
+}
+
 function pickKoreanVoice(): SpeechSynthesisVoice | null {
-  if (!speechSupported()) return null;
-  const ko = window.speechSynthesis.getVoices().filter(v => v.lang && v.lang.toLowerCase().startsWith('ko'));
-  return ko.find(v => /google|yuna|heami|sunhi/i.test(v.name)) ?? ko[0] ?? null;
+  const ko = koreanVoices();
+  return ko.find(v => v.localService) ?? ko.find(v => /google|yuna|heami|sunhi|samsung/i.test(v.name)) ?? ko[0] ?? null;
+}
+
+export type KoStatus = 'unknown' | 'ok' | 'failed';
+let koStatus: KoStatus = 'unknown';
+const koListeners = new Set<(s: KoStatus) => void>();
+function setKoStatus(s: KoStatus) {
+  if (koStatus === s) return;
+  koStatus = s;
+  koListeners.forEach(fn => { try { fn(s); } catch {} });
+}
+/** 한국어 읽기가 된 적이 있는지 / 실패했는지 — 화면이 안내를 띄우는 데 쓴다 */
+export function onKoStatus(fn: (s: KoStatus) => void): () => void {
+  koListeners.add(fn);
+  fn(koStatus);
+  return () => { koListeners.delete(fn); };
+}
+
+/** 읽는 중인 소리 — 가비지 컬렉션으로 사라지면 끝 알림이 안 오는 브라우저가 있어 붙잡아 둔다 */
+let current: SpeechSynthesisUtterance | null = null;
+
+function waitVoices(ms: number): Promise<void> {
+  return new Promise(resolve => {
+    if (!speechSupported() || refreshVoices().length) { resolve(); return; }
+    const synth = window.speechSynthesis;
+    const done = () => { synth.removeEventListener('voiceschanged', done); resolve(); };
+    synth.addEventListener('voiceschanged', done);
+    setTimeout(done, ms);
+  });
+}
+
+function sayKo(text: string, withVoice: boolean, onEnd: (() => void) | undefined, failOnce: () => void): void {
+  const synth = window.speechSynthesis;
+  let failed = false;
+  const onFail = () => { if (!failed) { failed = true; failOnce(); } };
+  if (synth.speaking || synth.pending) synth.cancel();
+  const u = new SpeechSynthesisUtterance(text);
+  if (withVoice) { try { const v = pickKoreanVoice(); if (v) u.voice = v; } catch {} }
+  u.lang = 'ko-KR';
+  u.rate = 0.85;
+  u.pitch = 1.1;
+  u.volume = 1;
+  let started = false;
+  u.onstart = () => { started = true; setKoStatus('ok'); };
+  u.onend = () => { if (current === u) current = null; onEnd?.(); };
+  u.onerror = e => {
+    if (current === u) current = null;
+    // 다른 소리로 바꾸느라 끊긴 건 실패가 아니다
+    if ((e as SpeechSynthesisErrorEvent).error === 'interrupted' || (e as SpeechSynthesisErrorEvent).error === 'canceled') { onEnd?.(); return; }
+    if (!started) onFail(); else onEnd?.();
+  };
+  current = u;
+  synth.speak(u);
+  setTimeout(() => { if (!started && current === u) onFail(); }, 1500);
 }
 
 /** 한국어로 읽기 — "흙 토" */
 export function speakKo(text: string, onEnd?: () => void): void {
-  if (!speechSupported()) { onEnd?.(); return; }
+  if (!speechSupported()) { setKoStatus('failed'); onEnd?.(); return; }
   try {
-    const synth = window.speechSynthesis;
-    synth.cancel();
-    const u = new SpeechSynthesisUtterance(text);
-    try { const v = pickKoreanVoice(); if (v) u.voice = v; } catch {}
-    u.lang = 'ko-KR';
-    u.rate = 0.85;
-    u.pitch = 1.1;
-    if (onEnd) { u.onend = () => onEnd(); u.onerror = () => onEnd(); }
-    synth.speak(u);
-  } catch { onEnd?.(); }
+    waitVoices(1200).then(() => {
+      let tried = false;
+      const fail = () => {
+        if (tried) { setKoStatus('failed'); onEnd?.(); return; }
+        tried = true;
+        // 목소리를 지정하지 않고 기기 기본(한국어)으로 한 번 더
+        try { sayKo(text, false, onEnd, () => { setKoStatus('failed'); onEnd?.(); }); } catch { setKoStatus('failed'); onEnd?.(); }
+      };
+      try { sayKo(text, true, onEnd, fail); } catch { fail(); }
+    });
+  } catch { setKoStatus('failed'); onEnd?.(); }
 }

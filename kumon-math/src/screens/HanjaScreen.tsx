@@ -10,6 +10,7 @@ import { HanjaQuestion, questionsFor, mockExam, MOCK_COUNT, MOCK_PASS } from '..
 import { allUnitsDone, SETS_PER_HANJA_UNIT } from '../hanja/plan';
 import HanjaStory, { HANJA_FONT } from '../hanja/HanjaStory';
 import HanjaTrace from '../hanja/HanjaTrace';
+import VoiceHelp from '../hanja/VoiceHelp';
 import { drawCoupon, CouponKind } from '../words/coupons';
 import { MAX_BOX } from '../words/srs';
 import { isoToday } from '../words/dates';
@@ -298,6 +299,9 @@ export default function HanjaScreen() {
           ⭐ {gameState.points}
         </div>
       </div>
+
+      {/* 한국어 읽기가 안 되면 고치는 법 */}
+      <VoiceHelp />
 
       {/* 오늘 공부 / 한자 카드 / 모의고사 */}
       <div style={{ display: 'flex', gap: 6, width: '100%', maxWidth: 380, marginBottom: 12 }}>
