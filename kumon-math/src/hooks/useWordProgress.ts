@@ -103,6 +103,9 @@ export interface WordProgress {
   /** 책을 읽고 쿠폰을 받은 날짜와 그날 받은 장수 */
   bookCouponDate: string;
   bookCoupons: number;
+  /** 한자 묶음으로 쿠폰을 받은 날짜와 그날 받은 횟수 */
+  hanjaCouponDate: string;
+  hanjaCouponRounds: number;
 }
 
 /** 오답 노트에 이만큼 오래 남은 단어는 정리한다 */
@@ -123,6 +126,9 @@ export const COUPONS_FOR_PERFECT = 2;
 
 /** 책을 끝까지(듣기 → 소리 내어 읽기 → 다시 듣기) 읽으면 한 장 — 하루 이만큼까지 (단어 퀴즈 쿠폰과 따로 센다) */
 export const BOOK_COUPONS_PER_DAY = 2;
+
+/** 한자 묶음을 끝내고 쿠폰을 뽑을 수 있는 횟수 (하루, 단어 퀴즈·책과 따로 센다) — 한 번에 다 맞히면 두 장 */
+export const HANJA_COUPON_ROUNDS_PER_DAY = 4;
 
 const DEFAULT: WordProgress = {
   date: '', learned: 0, phase: 'learn', round: 0, attempt: 0, results: [], queue: FRESH_QUEUE(),
@@ -146,6 +152,8 @@ const DEFAULT: WordProgress = {
   graduated: {},
   bookCouponDate: '',
   bookCoupons: 0,
+  hanjaCouponDate: '',
+  hanjaCouponRounds: 0,
 };
 
 function daysAgo(dateKey: string): number {
@@ -365,6 +373,24 @@ export function useWordProgress() {
     return true;
   }, [progress, save]);
 
+  /** 한자 묶음을 끝냈을 때 쿠폰 — 오늘 횟수가 남았으면 모두 담고 장수를 돌려준다 */
+  const earnHanjaCoupons = useCallback((ids: CouponId[]): number => {
+    const today = todayKey();
+    const used = progress.hanjaCouponDate === today ? progress.hanjaCouponRounds : 0;
+    if (used >= HANJA_COUPON_ROUNDS_PER_DAY || !ids.length) return 0;
+    const coupons = { ...progress.coupons };
+    for (const id of ids) coupons[id] = (coupons[id] ?? 0) + 1;
+    save({
+      ...progress,
+      hanjaCouponDate: today,
+      hanjaCouponRounds: used + 1,
+      coupons,
+      history: [...ids.map(id => ({ id, type: 'earn' as const, at: today })), ...progress.history].slice(0, 60),
+    });
+    logDay('earned', ids.length);
+    return ids.length;
+  }, [progress, save]);
+
   /** 저금통에서 cost 장을 내고 큰 보상을 받는다 */
   const buyBigReward = useCallback((label: string, cost: number): boolean => {
     if (!(cost > 0) || progress.piggy < cost) return false;
@@ -447,7 +473,8 @@ export function useWordProgress() {
 
   return {
     progress, learnNext, answer, retryTest, earnCoupon, useCoupon, tradeCoupon,
-    completeSet, chooseUnit, saveToPiggy, buyBigReward, passGrad, earnBookCoupon,
+    completeSet, chooseUnit, saveToPiggy, buyBigReward, passGrad, earnBookCoupon, earnHanjaCoupons,
+    hanjaCouponsLeft: Math.max(0, HANJA_COUPON_ROUNDS_PER_DAY - (progress.hanjaCouponDate === todayKey() ? progress.hanjaCouponRounds : 0)),
     bookCouponsLeft: Math.max(0, BOOK_COUPONS_PER_DAY - (progress.bookCouponDate === todayKey() ? progress.bookCoupons : 0)),
     finishWithoutCoupon, practiceAgain, totalCoupons,
     rewardedThisRound, couponsToday, couponsLeftToday, update,

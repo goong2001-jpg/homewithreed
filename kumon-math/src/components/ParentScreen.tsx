@@ -6,6 +6,7 @@ import { readLog, readConfusions, topConfusions, lastDays, sumDays, weekOf, isSt
 import { loadShelf } from '../words/bookShelf';
 import { BOOKS } from '../words/books';
 import VoiceAlbum from './VoiceAlbum';
+import { HANJA_UNITS } from '../hanja/hanja';
 import { MAX_BOX } from '../words/srs';
 import { WORD_BANK } from '../words/wordBank';
 import { COUPONS } from '../words/coupons';
@@ -218,6 +219,30 @@ export default function ParentScreen({ progress, streak, settings, onChange, onC
           <VoiceAlbum />
           <div style={{ ...small, marginTop: 6 }}>책마다 처음 녹음과 최근 녹음 3개를 이 기기에 남겨요 (백업에는 들어가지 않아요).</div>
         </div>
+
+        {/* 한자 */}
+        {(() => {
+          let hp: { srs?: Record<string, { box: number; wrong: number }>; unit?: number; mockBest?: number; mockPassed?: string } = {};
+          try { hp = JSON.parse(localStorage.getItem('hanja_progress') || '{}'); } catch {}
+          const hs = Object.entries(hp.srs ?? {});
+          const good = hs.filter(([, e]) => e.box >= MAX_BOX - 1).length;
+          const toughH = hs.filter(([, e]) => e.wrong > 0).sort((a, b) => b[1].wrong - a[1].wrong).slice(0, 5);
+          const u = Math.min(hp.unit ?? 0, HANJA_UNITS.length);
+          return (
+            <div style={section}>
+              <div style={h}>🈶 한자 8급 — 본 글자 {hs.length} / 30 · 잘 아는 글자 {good}</div>
+              <div style={small}>
+                {u >= HANJA_UNITS.length ? '6단계 모두 배움 (복습 중)' : `${u + 1}단계 ${HANJA_UNITS[u].title}`}
+                {hp.mockBest ? ` · 모의고사 최고 ${hp.mockBest}/25` : ''}{hp.mockPassed ? ` · 🎓 ${hp.mockPassed} 합격` : ''}
+              </div>
+              {toughH.length > 0 && (
+                <div style={{ fontSize: 13, fontWeight: 800, color: '#44405e', marginTop: 6 }}>
+                  자주 틀리는 한자: {toughH.map(([c, e]) => `${c}(${e.wrong})`).join(' · ')}
+                </div>
+              )}
+            </div>
+          );
+        })()}
 
         {/* 단어 상태 */}
         <div style={section}>

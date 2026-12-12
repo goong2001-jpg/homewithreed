@@ -72,3 +72,33 @@ body {
 .streak-pop {
   animation: streakPop 0.8s ease;
 }
+
+/* 한자 그림 이야기 — 선 그림이 한 획씩 그려진다 */
+.old-stroke {
+  fill: none;
+  stroke: #6d4c41;
+  stroke-width: 6;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+.draw-old .old-stroke {
+  stroke-dasharray: 1;
+  stroke-dashoffset: 1;
+  animation: drawStroke 0.55s ease forwards;
+}
+.draw-old .old-stroke:nth-child(2) { animation-delay: 0.45s; }
+.draw-old .old-stroke:nth-child(3) { animation-delay: 0.9s; }
+.draw-old .old-stroke:nth-child(4) { animation-delay: 1.35s; }
+.draw-old .old-stroke:nth-child(5) { animation-delay: 1.8s; }
+.draw-old .old-stroke:nth-child(6) { animation-delay: 2.25s; }
+.draw-old .old-stroke:nth-child(7) { animation-delay: 2.7s; }
+.draw-old .old-stroke:nth-child(8) { animation-delay: 3.15s; }
+.draw-old .old-stroke:nth-child(9) { animation-delay: 3.6s; }
+@keyframes drawStroke {
+  to { stroke-dashoffset: 0; }
+}
+@keyframes popIn {
+  0% { transform: scale(0.4); opacity: 0; }
+  70% { transform: scale(1.08); opacity: 1; }
+  100% { transform: scale(1); }
+}

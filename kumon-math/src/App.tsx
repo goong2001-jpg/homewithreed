@@ -8,6 +8,7 @@ import { startStudyTimer } from './words/studyTime';
 // 기본 탭(영어 단어)만 바로 싣고, 나머지 화면은 그 탭을 눌렀을 때 따로 내려받는다 (번들 다이어트)
 const PlayScreen = lazy(() => import('./screens/PlayScreen'));
 const BookScreen = lazy(() => import('./screens/BookScreen'));
+const HanjaScreen = lazy(() => import('./screens/HanjaScreen'));
 const MathScreen = lazy(() => import('./screens/MathScreen'));
 const AlphabetScreen = lazy(() => import('./screens/AlphabetScreen'));
 
@@ -22,15 +23,17 @@ const SHOW_MATH = false;      // 🧮 수학놀이
 const SHOW_ALPHABET = false;  // 🔤 알파벳 쓰기
 const SHOW_WORDS = true;      // 📖 영어 단어
 const SHOW_BOOKS = true;      // 📚 책장 (배운 소리로 읽는 이야기책)
+const SHOW_HANJA = true;      // 🈶 한자 (대한검정회 8급)
 const SHOW_PLAY = true;       // 🎮 놀이터 (배운 단어로 하는 놀이)
 
-type Tab = 'math' | 'alphabet' | 'words' | 'books' | 'play';
+type Tab = 'math' | 'alphabet' | 'words' | 'books' | 'hanja' | 'play';
 
 const TAB_KEY = 'active_tab';
 
 const ALL_TABS: { id: Tab; label: string; emoji: string; show: boolean }[] = [
   { id: 'words', label: '단어', emoji: '📖', show: SHOW_WORDS },
   { id: 'books', label: '책장', emoji: '📚', show: SHOW_BOOKS },
+  { id: 'hanja', label: '한자', emoji: '🈶', show: SHOW_HANJA },
   { id: 'play', label: '놀이터', emoji: '🎮', show: SHOW_PLAY },
   { id: 'alphabet', label: '알파벳', emoji: '🔤', show: SHOW_ALPHABET },
   { id: 'math', label: '수학놀이', emoji: '🧮', show: SHOW_MATH },
@@ -105,6 +108,7 @@ export default function App() {
         {tab === 'alphabet' && SHOW_ALPHABET && <AlphabetScreen />}
         {tab === 'words' && SHOW_WORDS && <WordScreen />}
         {tab === 'books' && SHOW_BOOKS && <BookScreen />}
+        {tab === 'hanja' && SHOW_HANJA && <HanjaScreen />}
         {tab === 'play' && SHOW_PLAY && <PlayScreen />}
       </Suspense>
     </div>

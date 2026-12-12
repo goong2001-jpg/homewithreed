@@ -132,3 +132,26 @@ export function speakPhonics(phrase: string): void {
 export function speakBook(text: string, onWord?: (charIndex: number) => void, onEnd?: () => void): void {
   speak(text, { rate: 0.68, onBoundary: onWord, onEnd });
 }
+
+/** 한국어 목소리 (한자 훈음 읽기용) */
+function pickKoreanVoice(): SpeechSynthesisVoice | null {
+  if (!speechSupported()) return null;
+  const ko = window.speechSynthesis.getVoices().filter(v => v.lang && v.lang.toLowerCase().startsWith('ko'));
+  return ko.find(v => /google|yuna|heami|sunhi/i.test(v.name)) ?? ko[0] ?? null;
+}
+
+/** 한국어로 읽기 — "흙 토" */
+export function speakKo(text: string, onEnd?: () => void): void {
+  if (!speechSupported()) { onEnd?.(); return; }
+  try {
+    const synth = window.speechSynthesis;
+    synth.cancel();
+    const u = new SpeechSynthesisUtterance(text);
+    try { const v = pickKoreanVoice(); if (v) u.voice = v; } catch {}
+    u.lang = 'ko-KR';
+    u.rate = 0.85;
+    u.pitch = 1.1;
+    if (onEnd) { u.onend = () => onEnd(); u.onerror = () => onEnd(); }
+    synth.speak(u);
+  } catch { onEnd?.(); }
+}
