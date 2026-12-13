@@ -85,32 +85,134 @@ function findDate(lines: string[], now: Date): DateKey | null {
   return key(y);
 }
 
-export function parseSms(raw: string, now: Date = new Date()): SmsResult {
-  const lines = (raw ?? '').split(/\r?\n/).map(l => l.trim()).filter(Boolean);
-  if (!lines.length) return { ok: false, reason: 'empty' };
-  // 취소 문자는 지출이 아니다 — 잘못 넣으면 쓴 돈이 두 번 잡힌다
-  if (lines.some(l => /취소/.test(l))) return { ok: false, reason: 'cancel' };
+const toLines = (raw: string): string[] =>
+  (raw ?? '').split(/\r?\n/).map(l => l.trim()).filter(Boolean);
 
+const isCancel = (lines: string[]): boolean => lines.some(l => /취소/.test(l));
+
+/** 문자 한 건에서 금액·가게·날짜를 뽑는다 (취소 여부는 따지지 않는다). 금액이 없으면 null */
+function parseLines(lines: string[], now: Date): ParsedSms | null {
   const amount = findAmount(lines);
-  if (!(amount > 0)) return { ok: false, reason: 'noAmount' };
-
+  if (!(amount > 0)) return null;
   const date = findDate(lines, now);
   return {
-    ok: true,
-    parsed: {
-      amount,
-      content: findMerchant(lines).slice(0, 40),
-      date: date ?? todayKey(now),
-      hasDate: date !== null,
-    },
+    amount,
+    content: findMerchant(lines).slice(0, 40),
+    date: date ?? todayKey(now),
+    hasDate: date !== null,
   };
+}
+
+export function parseSms(raw: string, now: Date = new Date()): SmsResult {
+  const lines = toLines(raw);
+  if (!lines.length) return { ok: false, reason: 'empty' };
+  // 취소 문자는 지출이 아니다 — 잘못 넣으면 쓴 돈이 두 번 잡힌다
+  if (isCancel(lines)) return { ok: false, reason: 'cancel' };
+  const parsed = parseLines(lines, now);
+  return parsed ? { ok: true, parsed } : { ok: false, reason: 'noAmount' };
+}
+
+// ---------------------- 여러 건 한 번에 (v25) ----------------------
+
+/** 새 문자가 시작되는 줄 — ① "금액 7,500원" ② "15,030원 결제 | 가게" */
+const START_LINE = [
+  /^(?:결제|승인|이용|사용)?금액\s*:?\s*[\d,]+\s*원/,
+  /[\d,]+\s*원\s*(?:결제|승인|사용|이용|출금)\s*[|｜]/,
+];
+const WEB_HEADER = /^\[?\s*web\s*발신\s*\]?$/i;
+
+/**
+ * 한꺼번에 붙여넣은 글을 문자 한 건씩 나눈다.
+ *  1) 빈 줄로 나눈다 (문자를 하나씩 복사해 이어 붙이면 보통 빈 줄이 생긴다)
+ *  2) 빈 줄 없이 붙은 덩어리에 '금액 줄'이 두 번 넘게 있으면 그 줄마다 새 문자로 본다.
+ *     바로 앞(두 줄 안)에 [Web발신] 이 있으면 거기서부터 새 문자다
+ */
+export function splitMessages(raw: string): string[] {
+  const blocks = (raw ?? '').replace(/\r\n/g, '\n').split(/\n\s*\n/);
+  const out: string[] = [];
+  for (const block of blocks) {
+    const lines = toLines(block);
+    if (!lines.length) continue;
+    const starts = lines
+      .map((l, i) => (START_LINE.some(re => re.test(l)) ? i : -1))
+      .filter(i => i >= 0);
+    if (starts.length < 2) { out.push(lines.join('\n')); continue; }
+    const cuts = starts.slice(1).map(i => {
+      for (let k = i - 1; k >= Math.max(0, i - 2); k--) if (WEB_HEADER.test(lines[k])) return k;
+      return i;
+    });
+    let from = 0;
+    for (const c of cuts) {
+      if (c > from) out.push(lines.slice(from, c).join('\n'));
+      from = c;
+    }
+    out.push(lines.slice(from).join('\n'));
+  }
+  return out;
+}
+
+export interface ManyItem extends ParsedSms {
+  /** 같은 붙여넣기 안에 똑같은 문자가 앞에 또 있었다 (두 번 복사한 것) */
+  repeated?: boolean;
+  /** 같은 붙여넣기 안의 취소 문자와 금액·가게가 맞는다 */
+  canceled?: boolean;
+}
+
+export interface ManyResult {
+  items: ManyItem[];
+  /** 취소 문자 수 (지출로 넣지 않는다) */
+  cancelCount: number;
+  /** 금액을 못 찾은 덩어리 수 */
+  failedCount: number;
+}
+
+/**
+ * 여러 문자를 한 번에 해석한다. 붙여넣은 순서를 지킨다.
+ * 취소 문자는 지출로 넣지 않고, 같은 붙여넣기 안에 금액·가게가 맞는 결제가 있으면 그 결제에 '취소됨'을 단다.
+ */
+export function parseMany(raw: string, now: Date = new Date()): ManyResult {
+  const items: ManyItem[] = [];
+  const cancels: ParsedSms[] = [];
+  const seen = new Set<string>();
+  let failedCount = 0;
+  for (const block of splitMessages(raw)) {
+    const lines = toLines(block);
+    const parsed = parseLines(lines, now);
+    if (isCancel(lines)) { if (parsed) cancels.push(parsed); continue; }
+    if (!parsed) { failedCount += 1; continue; }
+    const key = lines.join('\n');
+    items.push(seen.has(key) ? { ...parsed, repeated: true } : parsed);
+    seen.add(key);
+  }
+  for (const c of cancels) {
+    const hit = items.find(i => !i.canceled && !i.repeated && i.amount === c.amount
+      && (!c.content || !i.content || i.content === c.content));
+    if (hit) hit.canceled = true;
+  }
+  return { items, cancelCount: cancels.length, failedCount };
+}
+
+/**
+ * 이미 적어 둔 지출 같은지 — 같은 날·같은 금액이고 가게 이름이 같거나 한쪽이 비었으면.
+ * (시각은 저장하지 않아서, 같은 날 같은 가게에서 같은 금액을 두 번 쓴 경우도 걸린다 →
+ *  그래서 막지 않고 '체크만 꺼 둔다'. 사용자가 다시 켜면 저장된다)
+ */
+export function alreadyRecorded(
+  p: { amount: number; date: DateKey; content: string }, history: Expense[],
+): boolean {
+  const name = (p.content ?? '').trim();
+  return history.some(e => {
+    if (!alive(e) || e.noSpend || e.date !== p.date || e.amount !== p.amount) return false;
+    const other = (e.content ?? '').trim();
+    return !name || !other || other === name;
+  });
 }
 
 // ---------------------- 카테고리 짐작 ----------------------
 
 /** 가게 이름에 이 글자가 있으면 그 카테고리. 위에서부터 먼저 맞는 것 (쿠팡이츠가 쿠팡보다 먼저) */
 const KEYWORDS: [ExpenseCategory, RegExp][] = [
-  ['식비', /(쿠팡이츠|배달|배민|우아한형제|요기요|식당|반점|분식|국밥|치킨|피자|버거|맥도날드|롯데리아|카페|커피|스타벅스|이디야|메가엠지씨|컴포즈|빽다방|투썸|베이커리|파리바게|뚜레쥬르|편의점|GS25|CU|씨유|세븐일레븐|이마트24|마트|이마트|홈플러스|하나로|정육|반찬)/i],
+  ['식비', /(쿠팡이츠|배달|배민|우아한형제|요기요|식당|반점|분식|국밥|치킨|피자|버거|맥도날드|롯데리아|카페|커피|스타벅스|이디야|메가엠지씨|컴포즈|빽다방|투썸|베이커리|파리바게|뚜레쥬르|편의점|GS25|CU|씨유|세븐일레븐|이마트24|마트|이마트|홈플러스|하나로|정육|반찬|더프레시|노브랜드|트레이더스|코스트코|식자재|꽈배기|꽈백|김밥|도넛|떡볶이|족발|보쌈|돈까스|초밥|칼국수|짜장)/i],
   ['교통', /(주유|오일|에너지|충전소|택시|카카오T|카카오모빌리티|버스|지하철|철도|코레일|SRT|하이패스|도로공사|주차|티머니)/i],
   ['의료', /(약국|병원|의원|치과|한의원|소아과|내과|이비인후과|안과|피부과)/],
   ['육아', /(어린이집|유치원|키즈|아동|유아|완구|토이|베이비|학원|문구)/],

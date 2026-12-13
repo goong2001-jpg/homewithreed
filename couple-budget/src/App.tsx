@@ -1,6 +1,6 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import {
-  AddMode, DateKey, Expense, GiftDirection, GiftEntry, IncomeEntry, RecurringCandidate, View,
+  AddMode, DateKey, Expense, ExpenseCategory, GiftDirection, GiftEntry, IncomeEntry, RecurringCandidate, View,
   budgetIdOf,
 } from './types';
 import {
@@ -167,6 +167,45 @@ export default function App() {
     }
   }, [budgets, expenses, saveExpense]);
 
+  /**
+   * 카드 문자 여러 건을 한 번에 저장 (v25).
+   * 한 건씩 saveExpenseWithAlert 를 부르면 알림이 마지막 것만 남고, 여러 건이 **합쳐서** 상한을
+   * 넘기는 경우를 놓친다. 그래서 달·카테고리별로 이번 묶음 전후를 한 번에 비교하고 알림은 하나만 띄운다.
+   */
+  const saveManyExpenses = useCallback((inputs: Parameters<typeof saveExpense>[0][]) => {
+    if (!inputs.length) return;
+    const added = new Map<string, { month: string; category: ExpenseCategory; sum: number }>();
+    for (const i of inputs) {
+      const m = monthOf(i.date);
+      const k = `${m}|${i.category}`;
+      const cur = added.get(k) ?? { month: m, category: i.category, sum: 0 };
+      cur.sum += i.amount;
+      added.set(k, cur);
+    }
+    let alert: ToastMessage | null = null;
+    added.forEach(({ month, category, sum }) => {
+      if (alert?.tone === 'over') return;          // 넘은 것이 있으면 그걸 알린다
+      const limitRec = budgets.find(b => b.id === budgetIdOf(category));
+      const limit = limitRec && alive(limitRec) ? limitRec.monthlyLimit : 0;
+      if (!(limit > 0)) return;
+      const before = expenses
+        .filter(e => alive(e) && e.month === month && e.category === category)
+        .reduce((s, e) => s + e.amount, 0);
+      const kind = limitAlert(before, before + sum, limit);
+      if (kind) {
+        alert = {
+          key: Date.now(), tone: kind,
+          text: kind === 'over'
+            ? `${category} 예산 ${shortWon(limit)}을 넘었어요 (${shortWon(before + sum)})`
+            : `${category} 예산의 80%를 썼어요 (${shortWon(limit)} 중 ${shortWon(before + sum)})`,
+        };
+      }
+    });
+    inputs.forEach(i => saveExpense(i));
+    const total = inputs.reduce((s, i) => s + i.amount, 0);
+    setToast(alert ?? { key: Date.now(), tone: 'ok', text: `${inputs.length}건 저장했어요 · 합계 ${shortWon(total)}` });
+  }, [budgets, expenses, saveExpense]);
+
   /** 반복 지출을 고정지출로 옮긴다 — 이미 적은 달과 겹치지 않게 그다음 달부터 */
   const { saveFixed } = ledger;
   const moveRecurring = useCallback((c: RecurringCandidate) => {
@@ -268,6 +307,7 @@ export default function App() {
             frequent={frequent}
             expenseHistory={ledger.expenses}
             onSaveExpense={saveExpenseWithAlert}
+            onSaveManyExpenses={saveManyExpenses}
             onDeleteExpense={ledger.deleteExpense}
             onSaveIncome={ledger.saveIncome}
             onDeleteIncome={ledger.deleteIncome}
