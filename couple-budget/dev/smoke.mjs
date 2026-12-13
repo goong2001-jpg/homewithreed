@@ -259,7 +259,43 @@ async function main() {
       (await page.getByText('이미 적은 것 같아요', { exact: false }).count()) === 2
         && !(await boxes.nth(0).isChecked()) && !(await boxes.nth(1).isChecked())
         && await page.getByRole('button', { name: '저장할 것을 골라주세요' }).isDisabled());
+    check('지난 기록에서 배워서 "지난번처럼" 골랐다고 알려준다',
+      (await page.getByText('지난번처럼 골랐어요').count()) === 2);
+    check('줄마다 날짜·카테고리·쓴 사람을 고를 수 있다',
+      (await page.locator('input[type="date"][aria-label$="날짜"]').count()) === 2
+        && (await page.locator('select[aria-label$="쓴 사람"]').count()) === 2);
+    const people = await page.$$eval('select[aria-label$="쓴 사람"] option', os => [...new Set(os.map(o => o.textContent))]);
+    check("쓴 사람에 '가족 공통'이 있다 (하율·호윤 같은 기존 사람은 그대로)", people.includes('가족 공통'), people.join(','));
+    // 목록 버리기는 두 번 눌러야 한다
     await page.getByRole('button', { name: '다시 붙여넣기' }).click();
+    check('다시 붙여넣기는 한 번 더 묻는다', /목록을 지울까요/.test(await text()));
+    await page.getByRole('button', { name: /목록을 지울까요/ }).click();
+
+    // 체크 안 한 줄은 말없이 버리지 않는다 (v26)
+    await page.fill('#paste-sms', `${sms('11,000', '동네분식', '13:00')}\n${sms('4,200', '역앞약국', '15:30')}`);
+    await page.getByRole('button', { name: '채우기', exact: true }).click();
+    await page.waitForTimeout(250);
+    await page.getByRole('checkbox').nth(1).uncheck();
+    await page.locator('select[aria-label="동네분식 쓴 사람"]').selectOption({ label: '가족 공통' });
+    await page.getByRole('button', { name: /1건 저장 · 합계 11,000원/ }).click();
+    check('체크 안 한 줄이 있으면 저장하지 않고 넘어갈지 묻는다',
+      /체크 안 한 1건은 저장하지 않고 넘어갈까요/.test(await text()) && /역앞약국 4,200원/.test(await text()));
+    await page.getByRole('button', { name: '돌아가서 고르기' }).click();
+    check('돌아가서 고르기를 누르면 목록이 그대로 남는다',
+      /문자 2건을 찾았어요/.test(await text()) && (await page.getByRole('checkbox').count()) === 2);
+    await page.getByRole('button', { name: /1건 저장 · 합계 11,000원/ }).click();
+    await page.getByRole('button', { name: '1건만 저장하고 넘어가기' }).click();
+    await page.waitForTimeout(300);
+    const after = await page.evaluate(() => JSON.parse(localStorage.getItem('couple_budget_expenses') || '[]')
+      .filter(e => !e.deleted).map(e => `${e.amount}|${e.content}|${e.personId}`));
+    check("체크한 것만, 줄에서 고른 사람('가족 공통')으로 저장된다",
+      after.includes('11000|동네분식|shared') && !after.some(x => x.startsWith('4200|')), `${after.length}건`);
+
+    // 입력칸에 브라우저의 지난 입력 목록이 뜨지 않게 (v26 — 금액칸을 덮던 문제)
+    await page.getByRole('button', { name: /입력$/ }).last().click();
+    check('금액칸에 지난 입력 목록을 끈다 (autocomplete=off)',
+      (await page.getAttribute('#amount', 'autocomplete')) === 'off'
+        && (await page.getAttribute('#content', 'autocomplete')) === 'off');
 
     // 살펴볼 점 — 기록이 있으면 저금통 화면에 뜬다 (v23)
     await page.getByRole('button', { name: /저금통$/ }).click();

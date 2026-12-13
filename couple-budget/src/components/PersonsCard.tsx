@@ -1,5 +1,6 @@
 import React, { useState } from 'react';
 import { Expense, FixedExpense, IncomeEntry, PERSON_COLORS, Person } from '../types';
+import { ownerCandidates } from '../utils/persons';
 
 interface Props {
   persons: Person[];
@@ -65,6 +66,7 @@ export default function PersonsCard({
         <div key={p.id} style={{ marginBottom: 14 }}>
           <div style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
             <input
+              autoComplete="off"
               type="text"
               value={p.name}
               onChange={e => rename(p, e.target.value)}
@@ -104,7 +106,7 @@ export default function PersonsCard({
       ))}
 
       {/* 이 폰 주인 — 입력할 때 '누가' 가 이 사람으로 미리 골라져 있다 */}
-      {sorted.length > 1 && (
+      {ownerCandidates(sorted).length > 1 && (
         <div style={{
           background: '#F9FAFB', borderRadius: 14, padding: '12px 12px 13px', marginBottom: 14,
         }}>
@@ -113,7 +115,8 @@ export default function PersonsCard({
             입력할 때 이 사람이 먼저 골라져 있어요. 이 폰에만 저장되고 배우자 폰에는 안 넘어가요.
           </div>
           <div style={{ display: 'flex', gap: 7, flexWrap: 'wrap' }}>
-            {sorted.map(p => {
+            {/* '가족 공통'은 사람이 아니라서 고를 수 없다 (v26) */}
+            {ownerCandidates(sorted).map(p => {
               const on = ownerId === p.id;
               return (
                 <button

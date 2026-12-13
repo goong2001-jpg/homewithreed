@@ -89,6 +89,7 @@ export default function IncomeForm({
         <label style={labelStyle} htmlFor="income-amount">받은 금액</label>
         <div style={{ position: 'relative' }}>
           <input
+            autoComplete="off"
             id="income-amount"
             type="text"
             inputMode="numeric"
@@ -186,6 +187,7 @@ export default function IncomeForm({
           })}
         </div>
         <input
+          autoComplete="off"
           id="income-memo"
           type="text"
           value={memo}

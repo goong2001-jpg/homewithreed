@@ -135,6 +135,7 @@ export default function GiftForm({
           <label style={labelStyle} htmlFor="gift-amount">금액</label>
           <div style={{ position: 'relative' }}>
             <input
+              autoComplete="off"
               id="gift-amount"
               type="text"
               inputMode="numeric"
@@ -193,6 +194,7 @@ export default function GiftForm({
             {inbound ? '누구에게 받았나요?' : '누구에게 냈나요?'}
           </label>
           <input
+            autoComplete="off"
             id="gift-who"
             type="text"
             value={counterparty}
@@ -250,6 +252,7 @@ export default function GiftForm({
             메모 <span style={{ color: '#B0B8C1', fontWeight: 400 }}>(선택)</span>
           </label>
           <input
+            autoComplete="off"
             id="gift-memo"
             type="text"
             value={memo}

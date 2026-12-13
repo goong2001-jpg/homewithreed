@@ -1,4 +1,6 @@
-import { alreadyRecorded, guessCategory, parseMany, parseSms, splitMessages } from './smsParse';
+import {
+  alreadyRecorded, guessCategory, learnFromHistory, parseMany, parseSms, shopKey, similarShop, splitMessages,
+} from './smsParse';
 import { Expense } from '../types';
 
 // 2026-11-13 (금)
@@ -287,5 +289,71 @@ describe('splitMessages — 빈 줄 없이 붙여넣어도 나뉜다 (v25 보강
     const cancelA = '[승인취소]\n금액 7,500원\n사용처 꽈백최선생역앞점\n거래시간 12/12 20:10';
     const r = parseMany(`${A}\n${B}\n${cancelA}`, DEC);
     expect(r.items.map(i => [i.amount, !!i.canceled])).toEqual([[7500, true], [2400, false]]);
+  });
+});
+
+describe('지난 기록에서 배우기 (v26)', () => {
+  const rec = (content: string, over: Partial<Expense> = {}): Expense => ({
+    id: content + (over.date ?? ''), date: '2026-12-01', month: '2026-12', amount: 1000, category: '식비',
+    content, personId: 'p1', createdAt: 1, updatedAt: 1, ...over,
+  });
+
+  it('가게 이름 비교는 공백·대소문자·잘린 괄호 뒤를 무시한다', () => {
+    expect(shopKey('지에스더프레시(GS')).toBe('지에스더프레시');
+    expect(shopKey(' Mega 커피 ')).toBe('mega커피');
+  });
+
+  it('같은 가게 다른 지점은 같은 가게로 본다', () => {
+    expect(similarShop('꽈백최선생시장점', '꽈백최선생역앞점')).toBe(true);
+    expect(similarShop('스타벅스강남점', '스타벅스역삼점')).toBe(true);
+  });
+
+  it('앞 두세 글자만 같은 다른 가게는 아니다', () => {
+    expect(similarShop('롯데마트', '롯데리아')).toBe(false);
+    expect(similarShop('이마트24', '이마트트레이더스')).toBe(false);
+    expect(similarShop('', '꽈백')).toBe(false);
+  });
+
+  it('같은 이름이면 가장 최근의 카테고리와 쓴 사람', () => {
+    const h = [
+      rec('동네빵집', { date: '2026-12-01', category: '식비', personId: 'p1' }),
+      rec('동네빵집', { date: '2026-12-05', category: '육아', personId: 'shared' }),
+    ];
+    expect(learnFromHistory('동네빵집', h)).toEqual({ category: '육아', personId: 'shared', how: 'same' });
+  });
+
+  it('같은 이름이 없으면 같은 가게 다른 지점에서 배운다', () => {
+    const h = [rec('꽈백최선생시장점', { category: '여가', personId: 'p2' })];
+    expect(learnFromHistory('꽈백최선생역앞점', h)).toEqual({ category: '여가', personId: 'p2', how: 'similar' });
+  });
+
+  it('같은 이름이 다른 지점보다 먼저다 (다른 지점이 더 최근이어도)', () => {
+    const h = [
+      rec('꽈백최선생역앞점', { date: '2026-12-01', category: '식비' }),
+      rec('꽈백최선생시장점', { date: '2026-12-09', category: '여가' }),
+    ];
+    expect(learnFromHistory('꽈백최선생역앞점', h).category).toBe('식비');
+  });
+
+  it('기록이 없으면 가게 이름 글자로 카테고리만 (사람은 모름)', () => {
+    expect(learnFromHistory('지에스더프레시(GS', [])).toEqual({ category: '식비', how: 'keyword' });
+  });
+
+  it('아무것도 모르면 null', () => {
+    expect(learnFromHistory('한빛상회', [])).toEqual({ category: null, how: null });
+    expect(learnFromHistory('', [rec('한빛상회')])).toEqual({ category: null, how: null });
+  });
+
+  it('지운 기록·안 쓴 날·경조사에서 온 줄에서는 배우지 않는다', () => {
+    const h = [
+      rec('한빛상회', { deleted: true, category: '생활' }),
+      rec('한빛상회', { noSpend: true, category: '생활' }),
+      rec('한빛상회', { giftId: 'g1', category: '기타' }),
+    ];
+    expect(learnFromHistory('한빛상회', h).how).toBeNull();
+  });
+
+  it('guessCategory 도 다른 지점 기록을 쓴다 (한 건 붙여넣기)', () => {
+    expect(guessCategory('스타벅스역삼점', [rec('스타벅스강남점', { category: '여가' })])).toBe('여가');
   });
 });

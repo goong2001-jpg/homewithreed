@@ -10,6 +10,7 @@ import { Backup } from '../utils/backup';
 import { addMonths, monthIncome, monthOf } from '../utils/budget';
 import { newId } from '../utils/id';
 import { markActivity } from '../utils/remind';
+import { ensureSharedPerson } from '../utils/persons';
 import { useSync } from './useSync';
 
 /**
@@ -30,7 +31,12 @@ import { useSync } from './useSync';
  */
 function loadPersons(): Person[] {
   const saved = load<Person[]>(KEYS.persons, []);
-  if (saved.length) return saved;
+  if (saved.length) {
+    // '가족 공통'(v26)이 없던 폰이면 한 번 붙여 둔다 (지운 적이 있으면 그대로 둔다)
+    const withShared = ensureSharedPerson(saved);
+    if (withShared !== saved) save(KEYS.persons, withShared);
+    return withShared;
+  }
 
   const legacy = load<{ persons?: Person[] }>(KEYS.settings, {});
   const base = legacy.persons?.length ? legacy.persons : DEFAULT_PERSONS;
@@ -39,8 +45,9 @@ function loadPersons(): Person[] {
     createdAt: typeof p.createdAt === 'number' ? p.createdAt : 0,
     updatedAt: typeof p.updatedAt === 'number' ? p.updatedAt : 0,
   }));
-  save(KEYS.persons, migrated);
-  return migrated;
+  const withShared = ensureSharedPerson(migrated);
+  save(KEYS.persons, withShared);
+  return withShared;
 }
 
 export function useLedger(sync: SyncSettings, month: MonthKey) {

@@ -157,6 +157,7 @@ function FixedForm({
       <div>
         <label style={labelStyle}>이름</label>
         <input
+          autoComplete="off"
           type="text"
           value={name}
           onChange={e => setName(e.target.value)}
@@ -184,6 +185,7 @@ function FixedForm({
       <div>
         <label style={labelStyle}>금액 (매달)</label>
         <input
+          autoComplete="off"
           type="text"
           inputMode="numeric"
           value={amountText}

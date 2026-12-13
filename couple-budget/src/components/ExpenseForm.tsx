@@ -1,6 +1,7 @@
 import React, { useEffect, useRef, useState } from 'react';
 import {
   CATEGORIES, CATEGORY_EMOJI, Expense, ExpenseCategory, FrequentExpense, MonthBudget, Person,
+  SHARED_PERSON_ID,
 } from '../types';
 import { daysAgoKey, todayKey } from '../utils/budget';
 import { formatAmountInput, parseAmountInput, shortWon, signedWon, won } from '../utils/format';
@@ -118,7 +119,9 @@ export default function ExpenseForm({
     { label: '그제', value: daysAgoKey(now, 2) },
   ];
   // 기본으로 골라진 사람과 다른 사람을 골랐을 때만 '이 폰 주인으로 기억'을 권한다
-  const ownerUnset = !editing && !!onSetOwner && sorted.length > 1 && personId !== defaultPersonId;
+  // '가족 공통'을 골랐을 때는 '이 폰은 늘 ~로' 를 묻지 않는다 (v26)
+  const ownerUnset = !editing && !!onSetOwner && sorted.length > 1 && personId !== defaultPersonId
+    && personId !== SHARED_PERSON_ID;
 
   function handleDelete() {
     if (!initial || !onDelete) return;
@@ -139,6 +142,7 @@ export default function ExpenseForm({
         <label style={labelStyle} htmlFor="amount">금액</label>
         <div style={{ position: 'relative' }}>
           <input
+            autoComplete="off"
             id="amount"
             ref={amountRef}
             type="text"
@@ -286,6 +290,7 @@ export default function ExpenseForm({
           내용 <span style={{ color: '#B0B8C1', fontWeight: 400 }}>(선택)</span>
         </label>
         <input
+          autoComplete="off"
           id="content"
           type="text"
           value={content}
