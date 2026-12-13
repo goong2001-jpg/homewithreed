@@ -26,6 +26,16 @@ SAY = {
 }
 
 
+def tts_text(text: str) -> str:
+    """TTS 에 넣을 글자. 훈음은 "흙, 토" 처럼 쉼표로 띄운다.
+    띄어쓰기만 두면 발음 변환(g2pkk)이 두 말을 이어 읽어 "한 일"→"하 닐", "다섯 오"→"다서 도",
+    "흙 토"→"흑 포" 가 되어 버린다. 쉼표가 있으면 글자마다 따로, 표기대로("여섯, 륙") 읽는다."""
+    if text in SAY:
+        return SAY[text]
+    parts = [p.strip().replace(" ", ", ") for p in text.split(",")]
+    return ". ".join(parts)
+
+
 def file_name(text: str) -> str:
     return "h-" + hashlib.sha1(text.encode("utf-8")).hexdigest()[:10] + ".mp3"
 
@@ -60,7 +70,7 @@ def main(only: list[str]) -> None:
         for i, text in enumerate(todo, 1):
             name = file_name(text)
             wav = pathlib.Path(tmp) / "out.wav"
-            tts.tts_to_file(SAY.get(text, text), speaker, str(wav), speed=SPEED, quiet=True)
+            tts.tts_to_file(tts_text(text), speaker, str(wav), speed=SPEED, quiet=True)
             encode(wav, OUT / name)
             manifest[text] = name
             print(f"[{i}/{len(todo)}] {text} → {name}")

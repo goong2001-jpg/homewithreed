@@ -89,6 +89,13 @@
 - **쿠폰**: 묶음을 끝내면 뽑기 — 한 번에 다 맞히면 2장, 아니면 1장. 하루 4번까지 (단어 퀴즈·책 쿠폰과 따로).
 - **모의고사**: 25문제, 18개 이상이면 합격(연습용). 실제 시험 형식은 대한검정회 안내를 따르세요.
 - 한자 공부 시간도 영어 30분에 들어가고, 추천 순서에 "한자 3자 배우기"가 있습니다.
+- **읽어 주기(음성 파일)**: 기기에 한국어 TTS 목소리가 없어도 들리도록 30자 훈음("흙 토")과 모든 낱말 읽기("토목")를
+  미리 만든 mp3(모노 24kHz, 전부 약 0.7MB)로 넣었습니다 — `public/hanja-audio/` 와 `manifest.json`(문장 → 파일 이름).
+  `speakKo()`(`src/alphabet/speech.ts`)가 목록에 있는 문장이면 파일을 틀고, 없거나 재생이 안 될 때만 기기 음성으로 읽습니다.
+  - 엔진: [MeloTTS](https://github.com/myshell-ai/MeloTTS) 한국어 모델 [myshell-ai/MeloTTS-Korean](https://huggingface.co/myshell-ai/MeloTTS-Korean)
+    — 코드·모델 모두 **MIT** 라이선스, 오프라인(CPU)으로 만들었습니다. 조금 천천히(속도 0.8), 훈음은 "흙, 토"처럼 띄어 읽게 했습니다.
+  - 확인: OpenAI Whisper(`openai/whisper-medium`, MIT)로 다시 받아 적어 원문과 비교 — 결과는 `scripts/hanja-tts/verify-report.json`.
+  - 다시 만들기: `scripts/hanja-tts/README.md` (글자·낱말을 더하면 다시 돌려야 하고, 빠지면 `src/hanja/audio.test.ts` 가 실패합니다).
 
 ## 놀이터 놀이 (11가지)
 

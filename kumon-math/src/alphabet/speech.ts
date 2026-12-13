@@ -289,10 +289,16 @@ function playKoFile(file: string, onEnd: (() => void) | undefined, onFail: () =>
   a.onplaying = () => { started = true; setKoStatus('ok'); };
   a.onended = finish;
   a.onerror = fail;
+  // 화면을 아직 한 번도 누르지 않아 자동 재생이 막힌 것(NotAllowedError)은 파일 문제가 아니다.
+  // 기기 음성으로 넘기면 한국어 목소리가 없는 기기에서 "읽기 실패" 안내가 잘못 뜨므로 조용히 끝낸다.
+  const rejected = (e: unknown) => {
+    if (e && (e as { name?: string }).name === 'NotAllowedError') finish();
+    else fail();
+  };
   try {
     const p = a.play();
-    if (p && typeof p.catch === 'function') p.catch(fail);
-  } catch { fail(); }
+    if (p && typeof p.catch === 'function') p.catch(rejected);
+  } catch (e) { rejected(e); }
 }
 
 /** 한국어로 읽기 — "흙 토". 녹음 파일이 있으면 그걸 틀고, 없을 때만 기기 음성으로 읽는다 */
