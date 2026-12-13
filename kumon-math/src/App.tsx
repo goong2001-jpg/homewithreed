@@ -31,7 +31,7 @@ type Tab = 'math' | 'alphabet' | 'words' | 'books' | 'hanja' | 'play';
 const TAB_KEY = 'active_tab';
 
 const ALL_TABS: { id: Tab; label: string; emoji: string; show: boolean }[] = [
-  { id: 'words', label: '단어', emoji: '📖', show: SHOW_WORDS },
+  { id: 'words', label: '영어', emoji: '📖', show: SHOW_WORDS },
   { id: 'books', label: '책장', emoji: '📚', show: SHOW_BOOKS },
   { id: 'hanja', label: '한자', emoji: '🈶', show: SHOW_HANJA },
   { id: 'play', label: '놀이터', emoji: '🎮', show: SHOW_PLAY },

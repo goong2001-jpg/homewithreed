@@ -2,9 +2,9 @@ import React from 'react';
 import { render, screen } from '@testing-library/react';
 import App from './App';
 
-test('앱이 켜지고 단어·책장·한자·놀이터 탭이 보인다', () => {
+test('앱이 켜지고 영어·책장·한자·놀이터 탭이 보인다', () => {
   render(<App />);
-  expect(screen.getByRole('button', { name: '📖 단어' })).toBeInTheDocument();
+  expect(screen.getByRole('button', { name: '📖 영어' })).toBeInTheDocument();
   expect(screen.getByRole('button', { name: '📚 책장' })).toBeInTheDocument();
   expect(screen.getByRole('button', { name: '🈶 한자' })).toBeInTheDocument();
   expect(screen.getByRole('button', { name: '🎮 놀이터' })).toBeInTheDocument();
