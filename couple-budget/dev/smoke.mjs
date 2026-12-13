@@ -225,6 +225,42 @@ async function main() {
       pasted.amount === '15,030' && pasted.content === '크린토피아 서울역점' && pasted.stored === 3,
       JSON.stringify(pasted));
 
+    // 카드 문자 여러 건 한 번에 (v25) — 목록으로 보여주고, 체크한 것만 한 번에 저장
+    const md = await page.evaluate(() => { const n = new Date(); return `${n.getMonth() + 1}/${n.getDate()}`; });
+    const sms = (amount, shop, time) =>
+      `금액 ${amount}원\n카드 가나1*2*\n손님명 홍*동\n거래종류 신용\n거래구분 일시불\n사용처 ${shop}\n거래시간 ${md} ${time}\n누적금액 78,506원`;
+    const two = `${sms('7,500', '꽈백최선생역앞점', '19:41')}\n\n${sms('2,400', '지에스더프레시(GS', '12:25')}`;
+    await page.fill('#paste-sms', two);
+    await page.getByRole('button', { name: '채우기', exact: true }).click();
+    await page.waitForTimeout(250);
+    const boxes = page.getByRole('checkbox');
+    check('여러 건을 붙여넣으면 목록으로 보여주고 모두 체크돼 있다',
+      /문자 2건을 찾았어요/.test(await text()) && (await boxes.count()) === 2
+        && await boxes.nth(0).isChecked() && await boxes.nth(1).isChecked());
+    const cats = await page.$$eval('select[aria-label$="카테고리"]', ss => ss.map(s => s.value));
+    check('가게 이름으로 카테고리를 짐작한다', cats.join(',') === '식비,식비', cats.join(','));
+    await page.getByRole('button', { name: /2건 저장 · 합계 9,900원/ }).click();
+    await page.waitForTimeout(300);
+    const saved = await page.evaluate(() => JSON.parse(localStorage.getItem('couple_budget_expenses') || '[]')
+      .filter(e => !e.deleted).map(e => `${e.amount}|${e.content}|${e.category}`));
+    check('한 번에 두 건이 저장된다 (붙여넣은 한 건 채우기는 저장 안 된 채)',
+      saved.length === 5 && saved.includes('7500|꽈백최선생역앞점|식비') && saved.includes('2400|지에스더프레시(GS|식비'),
+      `${saved.length}건`);
+    check('저장 뒤 한 줄로 알려준다', /2건 저장했어요 · 합계 9,900원/.test(await text()));
+
+    await page.getByRole('button', { name: /입력$/ }).last().click();
+    await page.getByRole('button', { name: /붙여넣어서 채우기/ }).click();
+    // 이번엔 빈 줄 없이 붙여넣는다 — '금액' 줄마다 나뉘어야 한다
+    await page.fill('#paste-sms', two.replace('\n\n', '\n'));
+    await page.getByRole('button', { name: '채우기', exact: true }).click();
+    await page.waitForTimeout(250);
+    check('빈 줄 없이 붙여넣어도 두 건으로 나뉜다', /문자 2건을 찾았어요/.test(await text()));
+    check('같은 문자를 또 붙여넣으면 이미 적은 것으로 체크가 꺼진다',
+      (await page.getByText('이미 적은 것 같아요', { exact: false }).count()) === 2
+        && !(await boxes.nth(0).isChecked()) && !(await boxes.nth(1).isChecked())
+        && await page.getByRole('button', { name: '저장할 것을 골라주세요' }).isDisabled());
+    await page.getByRole('button', { name: '다시 붙여넣기' }).click();
+
     // 살펴볼 점 — 기록이 있으면 저금통 화면에 뜬다 (v23)
     await page.getByRole('button', { name: /저금통$/ }).click();
     await page.waitForTimeout(250);

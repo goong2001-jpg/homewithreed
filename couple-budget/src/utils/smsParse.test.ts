@@ -1,4 +1,4 @@
-import { guessCategory, parseSms } from './smsParse';
+import { alreadyRecorded, guessCategory, parseMany, parseSms, splitMessages } from './smsParse';
 import { Expense } from '../types';
 
 // 2026-11-13 (금)
@@ -114,5 +114,178 @@ describe('guessCategory — 가게 이름으로 카테고리 짐작', () => {
   it('모르는 가게·빈 이름은 null', () => {
     expect(guessCategory('가나다라', [])).toBeNull();
     expect(guessCategory('  ', [])).toBeNull();
+  });
+});
+
+// ---------------------------------------------------------------- 여러 건 (v25)
+
+// 사용자가 보낸 실제 모양 두 건 (이름·카드번호·지점은 가짜) — 12월 문자를 12월에 붙여넣는다
+const DEC = new Date(2026, 11, 13, 9, 0, 0);
+const A = `금액 7,500원
+카드 가나1*2*
+손님명 홍*동
+거래종류 신용
+거래구분 일시불
+사용처 꽈백최선생역앞점
+거래시간 12/12 19:41
+누적금액 78,506원`;
+const B = `금액 2,400원
+카드 가나1*2*
+손님명 홍*동
+거래종류 신용
+거래구분 일시불
+사용처 지에스더프레시(GS
+거래시간 12/12 12:25
+누적금액 71,006원`;
+
+describe('splitMessages — 붙여넣은 글을 한 건씩 나누기', () => {
+  it('빈 줄로 나눈다', () => {
+    expect(splitMessages(`${A}\n\n${B}`)).toEqual([A, B]);
+  });
+
+  it('빈 줄이 여러 개거나 공백만 있는 줄이어도 된다', () => {
+    expect(splitMessages(`\n${A}\n   \n\n${B}\n\n`)).toHaveLength(2);
+  });
+
+  it('빈 줄 없이 붙어 있어도 금액 줄마다 나눈다', () => {
+    expect(splitMessages(`${A}\n${B}`)).toEqual([A, B]);
+  });
+
+  it('[Web발신] 머리글은 다음 문자 쪽에 붙인다', () => {
+    const out = splitMessages(`[Web발신]\n${A}\n[Web발신]\n${B}`);
+    expect(out).toHaveLength(2);
+    expect(out[1].startsWith('[Web발신]\n금액 2,400원')).toBe(true);
+    expect(out[0].endsWith('누적금액 78,506원')).toBe(true);
+  });
+
+  it('한 줄 문장형도 나눈다', () => {
+    const t = '1,000원 결제 | 가게하나\n잔액 9,000원\n2,000원 결제 | 가게둘\n잔액 7,000원';
+    expect(splitMessages(t)).toEqual(['1,000원 결제 | 가게하나\n잔액 9,000원', '2,000원 결제 | 가게둘\n잔액 7,000원']);
+  });
+
+  it('한 건이면 한 건, 빈 글이면 없음', () => {
+    expect(splitMessages(A)).toEqual([A]);
+    expect(splitMessages('  \n ')).toEqual([]);
+  });
+});
+
+describe('parseMany — 여러 문자를 한 번에', () => {
+  it('사용자가 보낸 두 건을 그대로 읽는다 (누적금액은 쓴 돈이 아니다)', () => {
+    const r = parseMany(`${A}\n\n${B}`, DEC);
+    expect(r.items.map(i => [i.amount, i.content, i.date])).toEqual([
+      [7500, '꽈백최선생역앞점', '2026-12-12'],
+      [2400, '지에스더프레시(GS', '2026-12-12'],
+    ]);
+    expect(r).toMatchObject({ cancelCount: 0, failedCount: 0 });
+  });
+
+  it('형식이 섞여도 된다', () => {
+    const r = parseMany(`${A}\n\n${ONE_LINE}`, DEC);
+    expect(r.items.map(i => i.amount)).toEqual([7500, 15030]);
+  });
+
+  it('같은 문자를 두 번 붙여넣으면 두 번째에 표시한다', () => {
+    const r = parseMany(`${A}\n\n${A}`, DEC);
+    expect(r.items.map(i => !!i.repeated)).toEqual([false, true]);
+  });
+
+  it('취소 문자는 넣지 않고, 맞는 결제에 취소됨을 단다', () => {
+    const cancel = '[승인취소]\n금액 7,500원\n사용처 꽈백최선생역앞점\n거래시간 12/12 20:10';
+    const r = parseMany(`${A}\n\n${B}\n\n${cancel}`, DEC);
+    expect(r.items).toHaveLength(2);
+    expect(r.items.map(i => !!i.canceled)).toEqual([true, false]);
+    expect(r.cancelCount).toBe(1);
+  });
+
+  it('금액이 없는 덩어리는 세기만 하고 뺀다', () => {
+    const r = parseMany(`${A}\n\n광고 문자입니다\n\n${B}`, DEC);
+    expect(r.items).toHaveLength(2);
+    expect(r.failedCount).toBe(1);
+  });
+
+  it('한 건만 붙여넣어도 같은 결과', () => {
+    const r = parseMany(A, DEC);
+    expect(r.items).toHaveLength(1);
+    expect(r.items[0]).toMatchObject({ amount: 7500, hasDate: true });
+  });
+});
+
+describe('alreadyRecorded — 이미 적은 지출인지', () => {
+  const saved = (over: Partial<Expense>): Expense => ({
+    id: 'x', date: '2026-12-12', month: '2026-12', amount: 7500, category: '식비',
+    content: '꽈백최선생역앞점', personId: 'p1', createdAt: 1, updatedAt: 1, ...over,
+  });
+  const item = { amount: 7500, date: '2026-12-12', content: '꽈백최선생역앞점' };
+
+  it('같은 날·같은 금액·같은 가게면 이미 적은 것', () => {
+    expect(alreadyRecorded(item, [saved({})])).toBe(true);
+  });
+  it('가게 이름이 한쪽에 없으면 날짜·금액만 본다', () => {
+    expect(alreadyRecorded({ ...item, content: '' }, [saved({})])).toBe(true);
+    expect(alreadyRecorded(item, [saved({ content: '' })])).toBe(true);
+  });
+  it('날짜·금액·가게 중 하나라도 다르면 새 지출', () => {
+    expect(alreadyRecorded(item, [saved({ date: '2026-12-11', month: '2026-12' })])).toBe(false);
+    expect(alreadyRecorded(item, [saved({ amount: 7400 })])).toBe(false);
+    expect(alreadyRecorded(item, [saved({ content: '다른 가게' })])).toBe(false);
+  });
+  it('지운 기록·안 쓴 날 표시는 세지 않는다', () => {
+    expect(alreadyRecorded(item, [saved({ deleted: true })])).toBe(false);
+    expect(alreadyRecorded(item, [saved({ noSpend: true })])).toBe(false);
+  });
+});
+
+describe('guessCategory — 새로 넣은 가게 글자 (v25)', () => {
+  it('마트·꽈배기 가게는 식비', () => {
+    expect(guessCategory('지에스더프레시(GS', [])).toBe('식비');
+    expect(guessCategory('꽈백최선생역앞점', [])).toBe('식비');
+  });
+  it('주유소는 여전히 교통 (지에스칼텍스가 식비로 가지 않게)', () => {
+    expect(guessCategory('지에스칼텍스 주유소', [])).toBe('교통');
+  });
+});
+
+describe('splitMessages — 빈 줄 없이 붙여넣어도 나뉜다 (v25 보강)', () => {
+  const C = A.replace('7,500', '3,300').replace('꽈백최선생역앞점', '역앞김밥');
+  const TOSS = (n: string, shop: string) =>
+    `[토스뱅크] 체크카드 국내 결제\n홍*동님의 예시카드 카드\n${n}원 결제 | ${shop}\n잔액 100,000원`;
+
+  it('"금액 N원" 줄이 나올 때마다 자른다 — 세 건', () => {
+    const out = splitMessages(`${A}\n${B}\n${C}`);
+    expect(out).toEqual([A, B, C]);
+  });
+
+  it('문장형은 한 줄이 한 건이다 (다른 줄이 없어도)', () => {
+    const r = parseMany('1,000원 결제 | 가게하나\n2,000원 결제 | 가게둘\n3,000원 결제 | 가게셋', DEC);
+    expect(r.items.map(i => [i.amount, i.content])).toEqual([
+      [1000, '가게하나'], [2000, '가게둘'], [3000, '가게셋'],
+    ]);
+  });
+
+  it('문장형의 머리글 두 줄은 그 결제 쪽에 붙는다 (앞 결제의 잔액 줄은 앞에 남는다)', () => {
+    const out = splitMessages(`${TOSS('15,030', '크린토피아')}\n${TOSS('8,000', '빵집')}`);
+    expect(out).toEqual([TOSS('15,030', '크린토피아'), TOSS('8,000', '빵집')]);
+  });
+
+  it('두 형식이 빈 줄 없이 섞여도 나뉜다', () => {
+    const r = parseMany(`${A}\n${TOSS('15,030', '크린토피아')}\n${B}`, DEC);
+    expect(r.items.map(i => i.amount)).toEqual([7500, 15030, 2400]);
+  });
+
+  it('[승인취소] 머리글이 앞 결제에 붙지 않는다 — 앞 결제가 취소로 바뀌면 안 된다', () => {
+    const cancelB = '[승인취소]\n금액 2,400원\n사용처 지에스더프레시(GS\n거래시간 12/12 12:30';
+    const out = splitMessages(`${A}\n${cancelB}`);
+    expect(out[0].endsWith('누적금액 78,506원')).toBe(true);
+    expect(out[1].startsWith('[승인취소]')).toBe(true);
+    // 금액이 다른 취소 — 앞 결제(7,500)는 그대로 넣고, 취소(2,400)는 결제로 잡히지 않는다
+    const r = parseMany(`${A}\n${cancelB}`, DEC);
+    expect(r.items.map(i => [i.amount, !!i.canceled])).toEqual([[7500, false]]);
+    expect(r.cancelCount).toBe(1);
+  });
+
+  it('같은 결제와 취소가 빈 줄 없이 붙으면 그 결제에 취소됨', () => {
+    const cancelA = '[승인취소]\n금액 7,500원\n사용처 꽈백최선생역앞점\n거래시간 12/12 20:10';
+    const r = parseMany(`${A}\n${B}\n${cancelA}`, DEC);
+    expect(r.items.map(i => [i.amount, !!i.canceled])).toEqual([[7500, true], [2400, false]]);
   });
 });

@@ -22,6 +22,8 @@ interface Props {
   /** 저장된 지출 — 문자 붙여넣기에서 '전에 고른 카테고리'를 찾는 데 쓴다 */
   expenseHistory: Expense[];
   onSaveExpense: React.ComponentProps<typeof ExpenseForm>['onSave'];
+  /** 카드 문자 여러 건을 한 번에 저장 (v25) */
+  onSaveManyExpenses: React.ComponentProps<typeof PasteBox>['onSaveMany'];
   onDeleteExpense: (id: string) => void;
   onSaveIncome: React.ComponentProps<typeof IncomeForm>['onSave'];
   onDeleteIncome: (id: string) => void;
@@ -44,7 +46,7 @@ interface Props {
 export default function AddView({
   month, persons, budget, mode, onModeChange,
   editingExpense, editingIncome, frequent, expenseHistory,
-  onSaveExpense, onDeleteExpense, onSaveIncome, onDeleteIncome, onSaveGift,
+  onSaveExpense, onSaveManyExpenses, onDeleteExpense, onSaveIncome, onDeleteIncome, onSaveGift,
   defaultPersonId, onSetOwner, initialDate, onDone,
 }: Props) {
   const editing = !!(editingExpense || editingIncome);
@@ -130,7 +132,11 @@ export default function AddView({
           {!editing && (
             <PasteBox
               history={expenseHistory}
+              persons={persons}
+              defaultPersonId={defaultPersonId}
               onFill={item => setPreset(p => ({ item, seq: (p?.seq ?? 0) + 1 }))}
+              // 여러 건은 이 자리에서 바로 저장하고, 한 건 저장과 같이 홈으로 보내 저금통을 보게 한다
+              onSaveMany={inputs => { onSaveManyExpenses(inputs); onDone(); }}
             />
           )}
           {!editing && (
