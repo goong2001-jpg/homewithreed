@@ -62,6 +62,7 @@ interface SpeakOptions {
 
 /** 영어로 읽어주기 */
 export function speak(text: string, { rate = 0.75, pitch = 1.15, onEnd, onBoundary }: SpeakOptions = {}): void {
+  if (koAudio) stopKoAudio(); // 한국어 녹음이 나오고 있으면 멈춘다
   if (!speechSupported()) { onEnd?.(); return; }
   try {
     const synth = window.speechSynthesis;
@@ -208,8 +209,103 @@ function sayKo(text: string, withVoice: boolean, onEnd: (() => void) | undefined
   setTimeout(() => { if (!started && current === u) onFail(); }, 1500);
 }
 
-/** 한국어로 읽기 — "흙 토" */
+// ── 미리 만든 음성 파일 (public/hanja-audio) ─────────────────────
+// 기기에 한국어 목소리가 없어도 읽어 줄 수 있게, 한자 훈음·낱말은 녹음 파일을 먼저 튼다.
+// manifest.json 은 { "흙 토": "xxxx.mp3", ... } — scripts/hanja-tts 로 만든다.
+
+const AUDIO_BASE = `${process.env.PUBLIC_URL || ''}/hanja-audio/`;
+let manifest: Record<string, string> | null = null;
+let manifestLoad: Promise<Record<string, string>> | null = null;
+
+/** 문장 → 녹음 파일 이름 목록을 한 번만 받아 둔다 (실패하면 빈 목록 — 기기 음성으로 넘어간다) */
+export function loadKoAudioManifest(): Promise<Record<string, string>> {
+  if (manifest) return Promise.resolve(manifest);
+  if (!manifestLoad) {
+    manifestLoad = (typeof fetch === 'function'
+      ? fetch(`${AUDIO_BASE}manifest.json`).then(r => (r.ok ? r.json() : {})).catch(() => ({}))
+      : Promise.resolve({})
+    ).then((m: unknown) => {
+      manifest = m && typeof m === 'object' ? (m as Record<string, string>) : {};
+      return manifest;
+    });
+  }
+  return manifestLoad;
+}
+
+// 앱을 열 때 미리 받아 두면 첫 글자부터 바로 녹음이 나온다
+if (typeof window !== 'undefined' && typeof fetch === 'function' && process.env.NODE_ENV !== 'test') { loadKoAudioManifest(); }
+
+/** 목록을 기다리되 너무 오래(느린 망) 걸리면 기기 음성으로 넘어간다 */
+function manifestWithin(ms: number): Promise<Record<string, string>> {
+  return Promise.race([loadKoAudioManifest(), new Promise<Record<string, string>>(r => setTimeout(() => r(manifest || {}), ms))]);
+}
+
+/** "흙 토" / "흙 토." 처럼 문장부호·띄어쓰기가 조금 달라도 같은 파일을 찾는다 */
+const koKey = (t: string) => t.replace(/[.,!?~·]/g, ' ').replace(/\s+/g, ' ').trim();
+
+function audioFileFor(text: string, m: Record<string, string>): string | null {
+  if (m[text]) return m[text];
+  const k = koKey(text);
+  for (const key of Object.keys(m)) if (koKey(key) === k) return m[key];
+  return null;
+}
+
+/** 지금 재생 중인 녹음 — 새 소리를 틀면 멈춘다 */
+let koAudio: HTMLAudioElement | null = null;
+let koAudioEnd: (() => void) | null = null;
+
+export function stopKoAudio(): void {
+  const a = koAudio;
+  const end = koAudioEnd;
+  koAudio = null;
+  koAudioEnd = null;
+  if (a) { try { a.pause(); } catch {} }
+  end?.();
+}
+
+/** 녹음 파일 재생. 재생을 못 하면 false 로 알려 기기 음성으로 넘어가게 한다 */
+function playKoFile(file: string, onEnd: (() => void) | undefined, onFail: () => void): void {
+  if (typeof Audio === 'undefined') { onFail(); return; }
+  stopKoAudio();
+  if (speechSupported()) { try { const s = window.speechSynthesis; if (s.speaking || s.pending) s.cancel(); } catch {} }
+  let a: HTMLAudioElement;
+  try { a = new Audio(AUDIO_BASE + file); } catch { onFail(); return; }
+  let finished = false;
+  const finish = () => {
+    if (finished) return;
+    finished = true;
+    if (koAudio === a) { koAudio = null; koAudioEnd = null; }
+    onEnd?.();
+  };
+  let started = false;
+  const fail = () => {
+    if (finished) return;
+    finished = true;
+    if (koAudio === a) { koAudio = null; koAudioEnd = null; }
+    if (started) onEnd?.(); else onFail();
+  };
+  koAudio = a;
+  koAudioEnd = finish; // 다른 소리로 바뀌어 멈춰도 끝 알림은 보낸다
+  a.onplaying = () => { started = true; setKoStatus('ok'); };
+  a.onended = finish;
+  a.onerror = fail;
+  try {
+    const p = a.play();
+    if (p && typeof p.catch === 'function') p.catch(fail);
+  } catch { fail(); }
+}
+
+/** 한국어로 읽기 — "흙 토". 녹음 파일이 있으면 그걸 틀고, 없을 때만 기기 음성으로 읽는다 */
 export function speakKo(text: string, onEnd?: () => void): void {
+  manifestWithin(1500).then(m => {
+    const file = audioFileFor(text, m);
+    if (file) playKoFile(file, onEnd, () => speakKoSynth(text, onEnd));
+    else speakKoSynth(text, onEnd);
+  }).catch(() => speakKoSynth(text, onEnd));
+}
+
+/** 기기 음성(Web Speech)으로 한국어 읽기 */
+function speakKoSynth(text: string, onEnd?: () => void): void {
   if (!speechSupported()) { setKoStatus('failed'); onEnd?.(); return; }
   try {
     waitVoices(1200).then(() => {

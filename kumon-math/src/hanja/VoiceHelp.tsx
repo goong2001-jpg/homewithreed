@@ -18,7 +18,8 @@ export default function VoiceHelp() {
     return () => clearTimeout(t);
   }, [open]);
 
-  const broken = !speechSupported() || status === 'failed';
+  // 녹음 파일로 읽기가 되면(status 'ok') 기기 음성이 없어도 안내를 띄우지 않는다
+  const broken = status === 'failed' || (status !== 'ok' && !speechSupported());
 
   return (
     <div style={{ width: '100%', maxWidth: 380, marginBottom: 10 }}>
