@@ -119,13 +119,25 @@ const START_LINE = [
   /^(?:결제|승인|이용|사용)?금액\s*:?\s*[\d,]+\s*원/,
   /[\d,]+\s*원\s*(?:결제|승인|사용|이용|출금)\s*[|｜]/,
 ];
-const WEB_HEADER = /^\[?\s*web\s*발신\s*\]?$/i;
+/** 앞 문자의 본문 줄 — 이런 줄은 다음 문자의 머리글로 옮기지 않는다 */
+const BODY_LABEL = /^(?:카드|손님명|거래종류|거래구분|사용처|가맹점|이용처|상호|거래시간|승인시간|일시|누적|잔액|할부|포인트|적립)/;
+
+/**
+ * 금액 줄 바로 위에 붙은 **다음 문자의 머리글**인가 — `[Web발신]`, `[승인취소]`,
+ * `[토스뱅크] 체크카드 국내 결제`, `홍*동님의 예시카드 카드` 같은 줄.
+ * 금액(N원)이 있거나 앞 문자의 항목 이름으로 시작하면 머리글이 아니다.
+ * ⚠️ 머리글을 앞 문자에 남겨 두면 `[승인취소]` 가 앞 결제를 취소로 만들고 진짜 취소가 결제로 잡힌다.
+ */
+function isHeader(line: string): boolean {
+  return !/[\d,]+\s*원/.test(line) && !BODY_LABEL.test(line) && line.length <= 40;
+}
 
 /**
  * 한꺼번에 붙여넣은 글을 문자 한 건씩 나눈다.
  *  1) 빈 줄로 나눈다 (문자를 하나씩 복사해 이어 붙이면 보통 빈 줄이 생긴다)
- *  2) 빈 줄 없이 붙은 덩어리에 '금액 줄'이 두 번 넘게 있으면 그 줄마다 새 문자로 본다.
- *     바로 앞(두 줄 안)에 [Web발신] 이 있으면 거기서부터 새 문자다
+ *  2) 빈 줄 없이 붙은 덩어리에 '금액 줄'(① `금액 N원` ② `N원 결제 | 가게`)이 두 번 넘게 있으면
+ *     그 줄마다 새 문자로 본다 → 빈 줄이 있든 없든 나뉘고, 문장형은 한 줄이 한 건이 된다.
+ *     금액 줄 바로 위(세 줄 안)의 머리글 줄은 새 문자 쪽으로 붙인다 (isHeader)
  */
 export function splitMessages(raw: string): string[] {
   const blocks = (raw ?? '').replace(/\r\n/g, '\n').split(/\n\s*\n/);
@@ -137,9 +149,11 @@ export function splitMessages(raw: string): string[] {
       .map((l, i) => (START_LINE.some(re => re.test(l)) ? i : -1))
       .filter(i => i >= 0);
     if (starts.length < 2) { out.push(lines.join('\n')); continue; }
-    const cuts = starts.slice(1).map(i => {
-      for (let k = i - 1; k >= Math.max(0, i - 2); k--) if (WEB_HEADER.test(lines[k])) return k;
-      return i;
+    const cuts = starts.slice(1).map((i, n) => {
+      const floor = Math.max(starts[n] + 1, i - 3);     // 앞 문자의 금액 줄보다 위로는 안 간다
+      let k = i;
+      while (k - 1 >= floor && isHeader(lines[k - 1])) k -= 1;
+      return k;
     });
     let from = 0;
     for (const c of cuts) {

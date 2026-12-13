@@ -244,3 +244,48 @@ describe('guessCategory — 새로 넣은 가게 글자 (v25)', () => {
     expect(guessCategory('지에스칼텍스 주유소', [])).toBe('교통');
   });
 });
+
+describe('splitMessages — 빈 줄 없이 붙여넣어도 나뉜다 (v25 보강)', () => {
+  const C = A.replace('7,500', '3,300').replace('꽈백최선생역앞점', '역앞김밥');
+  const TOSS = (n: string, shop: string) =>
+    `[토스뱅크] 체크카드 국내 결제\n홍*동님의 예시카드 카드\n${n}원 결제 | ${shop}\n잔액 100,000원`;
+
+  it('"금액 N원" 줄이 나올 때마다 자른다 — 세 건', () => {
+    const out = splitMessages(`${A}\n${B}\n${C}`);
+    expect(out).toEqual([A, B, C]);
+  });
+
+  it('문장형은 한 줄이 한 건이다 (다른 줄이 없어도)', () => {
+    const r = parseMany('1,000원 결제 | 가게하나\n2,000원 결제 | 가게둘\n3,000원 결제 | 가게셋', DEC);
+    expect(r.items.map(i => [i.amount, i.content])).toEqual([
+      [1000, '가게하나'], [2000, '가게둘'], [3000, '가게셋'],
+    ]);
+  });
+
+  it('문장형의 머리글 두 줄은 그 결제 쪽에 붙는다 (앞 결제의 잔액 줄은 앞에 남는다)', () => {
+    const out = splitMessages(`${TOSS('15,030', '크린토피아')}\n${TOSS('8,000', '빵집')}`);
+    expect(out).toEqual([TOSS('15,030', '크린토피아'), TOSS('8,000', '빵집')]);
+  });
+
+  it('두 형식이 빈 줄 없이 섞여도 나뉜다', () => {
+    const r = parseMany(`${A}\n${TOSS('15,030', '크린토피아')}\n${B}`, DEC);
+    expect(r.items.map(i => i.amount)).toEqual([7500, 15030, 2400]);
+  });
+
+  it('[승인취소] 머리글이 앞 결제에 붙지 않는다 — 앞 결제가 취소로 바뀌면 안 된다', () => {
+    const cancelB = '[승인취소]\n금액 2,400원\n사용처 지에스더프레시(GS\n거래시간 12/12 12:30';
+    const out = splitMessages(`${A}\n${cancelB}`);
+    expect(out[0].endsWith('누적금액 78,506원')).toBe(true);
+    expect(out[1].startsWith('[승인취소]')).toBe(true);
+    // 금액이 다른 취소 — 앞 결제(7,500)는 그대로 넣고, 취소(2,400)는 결제로 잡히지 않는다
+    const r = parseMany(`${A}\n${cancelB}`, DEC);
+    expect(r.items.map(i => [i.amount, !!i.canceled])).toEqual([[7500, false]]);
+    expect(r.cancelCount).toBe(1);
+  });
+
+  it('같은 결제와 취소가 빈 줄 없이 붙으면 그 결제에 취소됨', () => {
+    const cancelA = '[승인취소]\n금액 7,500원\n사용처 꽈백최선생역앞점\n거래시간 12/12 20:10';
+    const r = parseMany(`${A}\n${B}\n${cancelA}`, DEC);
+    expect(r.items.map(i => [i.amount, !!i.canceled])).toEqual([[7500, true], [2400, false]]);
+  });
+});

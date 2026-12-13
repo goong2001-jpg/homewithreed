@@ -160,7 +160,7 @@ homewithreed 저장소의 couple-budget(우리집 하루수입 가계부) 작업
 | `src/utils/roomCode.ts` | Firebase 설정 붙여넣기 파싱, 우리집 코드 생성·검사 |
 | `src/utils/insights.ts` | 저금통 화면 '살펴볼 점' 계산 (v23) — ① 이 속도면 월말에 ② 지난 석 달 **같은 날짜까지** 평균보다 많이 쓴 카테고리 ③ 자잘하게 자주 쓴 것 ④ 고정지출 비중. 기준값(20%·2만원·5번 등)은 파일 위쪽 상수. 남들 평균과는 비교하지 않는다(사용자와 합의) |
 | `src/utils/remind.ts` · `public/remind-rule.js` · `RemindCard` | **기록 없을 때 알림** (v24). `remind.ts` = 앱 쪽(마지막 기록 시각 적기 `markActivity`·켜기/끄기·이 폰에서 되는지), `remind-rule.js` = 보낼지 말지 순수 함수(서비스워커가 읽고 node 로 시험), `RemindCard` = 설정 카드('이 폰은 누구 폰' 아래). 기준 시각은 `useLedger` 의 `commit`(이 폰에서 직접 저장한 지출·수입·경조사)에서만 갱신 |
-| `src/utils/smsParse.ts` | 카드 문자·알림에서 금액·가게·날짜를 뽑고 카테고리를 짐작 (v21). **외부로 보내지 않고 저장도 안 한다.** 새 카드 형식은 여기 규칙 + 테스트에 추가. v25: 여러 건 나누기(`splitMessages` — 빈 줄, 없으면 '금액' 줄마다), `parseMany`(같은 문자 두 번·같은 붙여넣기 안의 취소 문자 표시), `alreadyRecorded`(같은 날·금액·가게면 이미 적은 것 — 시각을 저장하지 않아 진짜 두 번 산 것도 걸리므로 **막지 않고 체크만 끈다**) |
+| `src/utils/smsParse.ts` | 카드 문자·알림에서 금액·가게·날짜를 뽑고 카테고리를 짐작 (v21). **외부로 보내지 않고 저장도 안 한다.** 새 카드 형식은 여기 규칙 + 테스트에 추가. v25: 여러 건 나누기(`splitMessages` — 빈 줄로, 빈 줄이 없어도 '금액 N원'·'N원 결제 \| 가게' 줄마다. 그 줄 바로 위의 머리글(`[승인취소]`·`[토스뱅크] …`)은 **새 문자 쪽으로** 옮긴다 — 앞 문자에 남으면 앞 결제가 취소로, 진짜 취소가 결제로 잡힌다), `parseMany`(같은 문자 두 번·같은 붙여넣기 안의 취소 문자 표시), `alreadyRecorded`(같은 날·금액·가게면 이미 적은 것 — 시각을 저장하지 않아 진짜 두 번 산 것도 걸리므로 **막지 않고 체크만 끈다**) |
 | `src/utils/format.ts` | 원 표시, 날짜 라벨, 금액 입력 콤마 |
 | `src/utils/storage.ts` | localStorage 키 목록 + 안전한 load/save |
 | `src/utils/excelExport.ts` | Excel 내보내기 (xlsx 동적 import) |

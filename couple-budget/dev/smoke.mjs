@@ -250,9 +250,11 @@ async function main() {
 
     await page.getByRole('button', { name: /입력$/ }).last().click();
     await page.getByRole('button', { name: /붙여넣어서 채우기/ }).click();
-    await page.fill('#paste-sms', two);
+    // 이번엔 빈 줄 없이 붙여넣는다 — '금액' 줄마다 나뉘어야 한다
+    await page.fill('#paste-sms', two.replace('\n\n', '\n'));
     await page.getByRole('button', { name: '채우기', exact: true }).click();
     await page.waitForTimeout(250);
+    check('빈 줄 없이 붙여넣어도 두 건으로 나뉜다', /문자 2건을 찾았어요/.test(await text()));
     check('같은 문자를 또 붙여넣으면 이미 적은 것으로 체크가 꺼진다',
       (await page.getByText('이미 적은 것 같아요', { exact: false }).count()) === 2
         && !(await boxes.nth(0).isChecked()) && !(await boxes.nth(1).isChecked())
