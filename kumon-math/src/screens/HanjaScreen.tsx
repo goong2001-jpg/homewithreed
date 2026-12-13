@@ -11,6 +11,8 @@ import { allUnitsDone, SETS_PER_HANJA_UNIT } from '../hanja/plan';
 import HanjaStory, { HANJA_FONT } from '../hanja/HanjaStory';
 import HanjaTrace from '../hanja/HanjaTrace';
 import VoiceHelp from '../hanja/VoiceHelp';
+import Worksheet from '../hanja/Worksheet';
+import { SHEET_PART1, SHEET_PART2 } from '../hanja/worksheet';
 import { drawCoupon, CouponKind } from '../words/coupons';
 import { MAX_BOX } from '../words/srs';
 import { isoToday } from '../words/dates';
@@ -18,7 +20,7 @@ import { touchActivity } from '../words/studyTime';
 import { speakKo } from '../alphabet/speech';
 import { playClick, playCorrect, playStreak, playWrong } from '../utils/sounds';
 
-type View = 'today' | 'cards' | 'mock';
+type View = 'today' | 'cards' | 'mock' | 'sheet';
 
 const card: React.CSSProperties = {
   background: 'white', borderRadius: 24, padding: '18px 14px', width: '100%', maxWidth: 380,
@@ -223,6 +225,7 @@ function MockExam({ known, name, onFinish, onClose }: {
  * 오늘 공부: 세 글자를 그림 이야기 → 따라 쓰기로 배우고, 시험 유형 문제 3개를 푼다. 다 맞히면 쿠폰.
  * 한자 카드: 30자를 모아 보고, 아무 글자나 다시 볼 수 있다.
  * 모의고사: 시험처럼 25문제.
+ * 시험지: 공책 모양 한 장(문장 속 한자어 + 한자 보고 고르기)을 다 풀고 빨간 펜으로 채점.
  */
 export default function HanjaScreen() {
   const { progress, learnNext, answer, markRewarded, nextRound, recordMock, chooseUnit } = useHanjaProgress();
@@ -235,6 +238,7 @@ export default function HanjaScreen() {
   const [part, setPart] = useState<'story' | 'write'>('story');
   const [openCard, setOpenCard] = useState<Hanja | null>(null);
   const [mockOpen, setMockOpen] = useState(false);
+  const [sheetOpen, setSheetOpen] = useState(false);
   const [drawn, setDrawn] = useState<CouponKind[]>([]);
   const [showUnits, setShowUnits] = useState(false);
 
@@ -303,11 +307,11 @@ export default function HanjaScreen() {
       {/* 한국어 읽기가 안 되면 고치는 법 */}
       <VoiceHelp />
 
-      {/* 오늘 공부 / 한자 카드 / 모의고사 */}
-      <div style={{ display: 'flex', gap: 6, width: '100%', maxWidth: 380, marginBottom: 12 }}>
-        {([['today', '📖 오늘 공부'], ['cards', '🃏 한자 카드'], ['mock', '📝 모의고사']] as [View, string][]).map(([v, label]) => (
+      {/* 오늘 공부 / 한자 카드 / 모의고사 / 시험지 */}
+      <div style={{ display: 'flex', gap: 5, width: '100%', maxWidth: 380, marginBottom: 12 }}>
+        {([['today', '📖 오늘 공부'], ['cards', '🃏 카드'], ['mock', '📝 모의고사'], ['sheet', '📄 시험지']] as [View, string][]).map(([v, label]) => (
           <button key={v} onClick={() => { playClick(); setView(v); }} style={{
-            flex: 1, padding: '9px 0', borderRadius: 12, border: 'none', fontSize: 13, fontWeight: 900, cursor: 'pointer',
+            flex: 1, padding: '9px 0', borderRadius: 12, border: 'none', fontSize: 12, whiteSpace: 'nowrap', fontWeight: 900, cursor: 'pointer',
             fontFamily: 'inherit', background: view === v ? 'white' : 'rgba(255,255,255,0.5)',
             color: view === v ? '#7c4dff' : '#8a7a9a', boxShadow: view === v ? '0 3px 10px rgba(0,0,0,0.08)' : 'none',
           }}>{label}</button>
@@ -490,6 +494,24 @@ export default function HanjaScreen() {
         <MockExam known={new Set(Object.keys(progress.srs))} name={settings.childName}
           onFinish={(score, passed) => { recordMock(score, passed); addPoints(passed ? 10 : 3); markActive(); }}
           onClose={() => setMockOpen(false)} />
+      )}
+
+      {view === 'sheet' && !sheetOpen && (
+        <div style={card}>
+          <div style={{ fontSize: 46 }}>📄</div>
+          <div style={{ fontSize: 19, fontWeight: 900, color: '#44405e', marginBottom: 6 }}>8급 한자시험 연습지</div>
+          <div style={{ fontSize: 14, color: '#6b6b7d', fontWeight: 700, lineHeight: 1.6, marginBottom: 12 }}>
+            공책에 푸는 것처럼 한 장을 다 풀고 채점해요<br />
+            문장 속 한자어 {SHEET_PART1}문제 + 한자 보고 고르기 {SHEET_PART2}문제<br />
+            {seenCount >= 10 ? `배운 글자 ${seenCount}자에서 나와요` : '아직 배운 글자가 적어서 30자 전체에서 나와요'}
+          </div>
+          <button onClick={() => { playClick(); setSheetOpen(true); }} style={bigBtn()}>시험지 받기 ✏️</button>
+        </div>
+      )}
+      {view === 'sheet' && sheetOpen && (
+        <Worksheet known={new Set(Object.keys(progress.srs))} name={settings.childName}
+          onFinish={(score, total) => { addPoints(score === total ? 8 : 3); markActive(); }}
+          onClose={() => setSheetOpen(false)} />
       )}
 
       {openCard && <CardModal h={openCard} onClose={() => setOpenCard(null)} />}

@@ -24,9 +24,9 @@ export interface HanjaQuestion {
 }
 
 /** 0 이상 1 미만 난수 — 시험에서는 Math.random, 테스트에서는 고정값을 넣는다 */
-type Rand = () => number;
+export type Rand = () => number;
 
-function shuffle<T>(items: T[], rand: Rand): T[] {
+export function shuffle<T>(items: T[], rand: Rand): T[] {
   const a = items.slice();
   for (let i = a.length - 1; i > 0; i--) {
     const j = Math.floor(rand() * (i + 1));
@@ -36,7 +36,7 @@ function shuffle<T>(items: T[], rand: Rand): T[] {
 }
 
 /** 정답 하나와 겹치지 않는 오답 셋 */
-function withWrong(answer: string, pool: string[], rand: Rand): string[] {
+export function withWrong(answer: string, pool: string[], rand: Rand): string[] {
   const wrong = shuffle(Array.from(new Set(pool.filter(p => p !== answer))), rand).slice(0, 3);
   return shuffle([answer, ...wrong], rand);
 }
