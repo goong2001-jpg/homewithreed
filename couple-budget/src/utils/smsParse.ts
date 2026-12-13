@@ -235,21 +235,68 @@ const KEYWORDS: [ExpenseCategory, RegExp][] = [
   ['쇼핑', /(쿠팡|네이버페이|네이버파이낸셜|11번가|지마켓|옥션|SSG|무신사|다이소|올리브영|백화점|아울렛|유니클로|이케아)/i],
 ];
 
+/** 가게 이름 비교용 — 공백·대소문자를 무시하고, 문자에서 잘린 `(…` 뒤는 버린다 ("지에스더프레시(GS" → "지에스더프레시") */
+export function shopKey(name: string): string {
+  return (name ?? '').split(/[(（]/)[0].replace(/\s+/g, '').toLowerCase();
+}
+
 /**
- * 가게 이름으로 카테고리를 짐작한다.
- *  1) **전에 같은 이름으로 적은 적이 있으면 그때 고른 카테고리** — 한 번 고치면 다음부터 맞는다 (가장 최근 것)
- *  2) 없으면 흔한 가게 이름 글자로
- *  3) 그래도 모르면 null (화면에 골라져 있던 것을 그대로 둔다)
+ * 같은 가게(다른 지점 포함)로 볼 만한가.
+ * 앞글자가 4자 넘게 같고, 그게 짧은 쪽 이름의 절반을 넘으면 같은 가게로 본다.
+ *   꽈백최선생시장점 ↔ 꽈백최선생역앞점 (꽈백최선생 5자) → 같음
+ *   스타벅스강남점 ↔ 스타벅스역삼점 (스타벅스 4자) → 같음
+ *   롯데마트 ↔ 롯데리아 (롯데 2자) · 이마트24 ↔ 이마트트레이더스 (이마트 3자) → 다름
+ */
+export function similarShop(a: string, b: string): boolean {
+  const x = shopKey(a);
+  const y = shopKey(b);
+  if (!x || !y) return false;
+  if (x === y) return true;
+  let n = 0;
+  while (n < x.length && n < y.length && x[n] === y[n]) n += 1;
+  return n >= 4 && n * 2 >= Math.min(x.length, y.length);
+}
+
+export interface Learned {
+  category: ExpenseCategory | null;
+  /** 이 가게에서 지난번에 쓴 사람 (기록으로 배운 것만. 글자 규칙으로는 알 수 없다) */
+  personId?: string;
+  /** same = 같은 이름 · similar = 같은 가게 다른 지점 · keyword = 가게 이름 글자 규칙 */
+  how: 'same' | 'similar' | 'keyword' | null;
+}
+
+/**
+ * 전에 적은 기록에서 배운다 (v26) — 가게 이름으로 카테고리와 쓴 사람을 고른다.
+ *  1) **같은 이름**으로 적은 적이 있으면 가장 최근 그때의 카테고리·사람
+ *  2) 없으면 **같은 가게 다른 지점**(similarShop)의 가장 최근 기록
+ *  3) 없으면 흔한 가게 이름 글자로 카테고리만 (사람은 모름)
+ *  4) 그래도 모르면 null
+ * 한 번 고쳐서 저장하면 그게 '가장 최근'이 되어 다음부터 그렇게 나온다.
+ */
+export function learnFromHistory(content: string, history: Expense[]): Learned {
+  const name = (content ?? '').trim();
+  if (!name) return { category: null, how: null };
+  const newer = (a: Expense, b: Expense | null) =>
+    !b || a.date > b.date || (a.date === b.date && a.createdAt > b.createdAt);
+  let same: Expense | null = null;
+  let similar: Expense | null = null;
+  for (const e of history) {
+    if (!alive(e) || e.noSpend || e.giftId) continue;
+    const other = (e.content ?? '').trim();
+    if (!other) continue;
+    if (shopKey(other) === shopKey(name)) { if (newer(e, same)) same = e; }
+    else if (similarShop(other, name) && newer(e, similar)) similar = e;
+  }
+  const hit = same ?? similar;
+  if (hit) return { category: hit.category, personId: hit.personId, how: same ? 'same' : 'similar' };
+  for (const [cat, re] of KEYWORDS) if (re.test(name)) return { category: cat, how: 'keyword' };
+  return { category: null, how: null };
+}
+
+/**
+ * 가게 이름으로 카테고리를 짐작한다 — learnFromHistory 의 카테고리만.
+ * (같은 이름 → 같은 가게 다른 지점 → 가게 이름 글자 → null)
  */
 export function guessCategory(content: string, history: Expense[]): ExpenseCategory | null {
-  const name = (content ?? '').trim();
-  if (!name) return null;
-  let best: Expense | null = null;
-  for (const e of history) {
-    if (!alive(e) || e.noSpend || (e.content ?? '').trim() !== name) continue;
-    if (!best || e.date > best.date || (e.date === best.date && e.createdAt > best.createdAt)) best = e;
-  }
-  if (best) return best.category;
-  for (const [cat, re] of KEYWORDS) if (re.test(name)) return cat;
-  return null;
+  return learnFromHistory(content, history).category;
 }

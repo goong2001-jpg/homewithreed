@@ -76,6 +76,7 @@ export default function CategoryBudgetCard({ budgets, onSet, cardStyle }: Props)
             </label>
             <div style={{ position: 'relative', width: 150 }}>
               <input
+                autoComplete="off"
                 id={`budget-${c}`}
                 type="text"
                 inputMode="numeric"

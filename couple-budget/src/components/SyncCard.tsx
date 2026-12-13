@@ -300,6 +300,7 @@ export default function SyncCard({
             <div style={{ marginBottom: 14 }}>
               <label style={label} htmlFor="pid">프로젝트 ID</label>
               <input
+                autoComplete="off"
                 id="pid" type="text" value={projectId}
                 onChange={e => setProjectId(e.target.value)}
                 placeholder="wooricip-a1b2c"
@@ -315,6 +316,7 @@ export default function SyncCard({
             <div>
               <label style={label} htmlFor="akey">웹 API 키</label>
               <input
+                autoComplete="off"
                 id="akey" type="text" value={apiKey}
                 onChange={e => setApiKey(e.target.value)}
                 placeholder="AIzaSy…"
@@ -343,6 +345,7 @@ export default function SyncCard({
             <div style={{ marginBottom: 14 }}>
               <label style={label} htmlFor="roomcode">우리집 코드</label>
               <input
+                autoComplete="off"
                 id="roomcode" type="text" value={codeInput}
                 onChange={e => { setCodeInput(e.target.value); setTestOk(false); }}
                 placeholder="[새 코드 만들기]를 눌러주세요"

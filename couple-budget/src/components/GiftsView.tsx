@@ -219,6 +219,7 @@ export default function GiftsView({
           {/* 이름으로 찾기 — 이 장부의 핵심 기능 */}
           <div style={{ padding: '2px 16px 0', position: 'relative' }}>
             <input
+              autoComplete="off"
               id="gift-search"
               type="search"
               value={q}

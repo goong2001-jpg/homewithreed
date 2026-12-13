@@ -44,6 +44,17 @@ export const PERSON_COLORS = [
   '#3498db', '#e8748f', '#27ae60', '#f39c12', '#9b59b6', '#16a085',
 ];
 
+/**
+ * '가족 공통' (v26) — 아이 둘이 같이 쓰는 돈처럼 한 사람 몫이 아닌 지출을 적는 자리.
+ * 보통 사람과 똑같은 Person 이지만 id 가 **정해져 있다**: 두 폰이 각자 만들어도 같은 기록 하나로 합쳐진다.
+ * updatedAt 0 이라 이름을 바꾸면(예: '육아') 바꾼 쪽이 이긴다. 지우면 툼스톤이 남아 다시 생기지 않는다.
+ * '이 폰은 누구 폰' 고르기에는 나오지 않는다 (사람이 아니라서).
+ */
+export const SHARED_PERSON_ID = 'shared';
+export const SHARED_PERSON: Person = {
+  id: SHARED_PERSON_ID, name: '가족 공통', color: '#9b59b6', order: 99, createdAt: 0, updatedAt: 0,
+};
+
 // ======================= 수입 (월별 · 사람별) =======================
 
 export interface IncomeEntry extends Syncable {
