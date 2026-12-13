@@ -5,6 +5,7 @@ import { HanjaQuestion, QuizKind, Rand, makeQuestion, shuffle, withWrong } from 
  * 📄 시험지 — 공책에 적어 푸는 연습 시험 모양.
  *  1부: 문장 속 한자어 — 밑줄 친 낱말 읽기 / 동그라미 한 한자의 훈음
  *       ("다가오는 (火)曜日에는 …" → 불 화, "내 동생은 男子예요" → 남자)
+ *       소리가 바뀌는 낱말(六月 유월 · 十月 시월)은 7살에게 헷갈려서 내지 않는다
  *  2부: ※ 다음 한자를 보고 알맞은 정답을 고르시오 — 훈음 고르기 · 한자 찾기 · 낱말 읽기
  * 한 장에 다 풀고 '채점하기'를 누르면 빨간 펜으로 ⭕ / 빗금과 정답·훈음을 적어 준다.
  */
@@ -27,10 +28,8 @@ export const SENTENCES: SheetSentence[] = [
   { text: '{一月}에는 눈사람을 만들었어요.', reading: '일월' },
   { text: '{三月}이 되면 학교에 가요.', reading: '삼월' },
   { text: '어린이날은 {五月}에 있어요.', reading: '오월' },
-  { text: '{六月}에는 비가 많이 와요.', reading: '유월' },
   { text: '{七月}에는 시원한 수박을 먹어요.', reading: '칠월' },
   { text: '{八月}에는 바다로 여행을 가요.', reading: '팔월' },
-  { text: '{十月}에는 단풍잎이 빨개져요.', reading: '시월' },
   { text: '{十日} 뒤에 방학이에요.', reading: '십일' },
   { text: '줄넘기를 {五十} 번 했어요.', reading: '오십' },
   { text: '증조할머니는 {九十} 살이세요.', reading: '구십' },
@@ -84,9 +83,6 @@ export function isReadSentence(s: SheetSentence): boolean {
   return !s.focus && Array.from(splitSentence(s.text).word).every(isHanja8);
 }
 
-/** 헷갈리기 쉬운 오답 — 받침 소리가 바뀌는 달 이름 */
-const TRAPS: Record<string, string[]> = { 유월: ['육월'], 시월: ['십월'] };
-
 export interface SheetQuestion {
   part: 1 | 2;
   q: HanjaQuestion;
@@ -125,8 +121,7 @@ function sentenceQuestion(s: SheetSentence, rand: Rand): SheetQuestion {
         ...SENTENCES.filter(isReadSentence).map(x => x.reading),
         ...HANJA.flatMap(h => h.words.filter(isExamWord).map(w => w.reading)),
       ])).filter(r => r.length === s.reading.length);
-  const traps = (TRAPS[s.reading] || []).filter(t => t !== s.reading);
-  const wrong = [...traps, ...shuffle(pool.filter(r => r !== s.reading && !traps.includes(r)), rand)].slice(0, 3);
+  const wrong = shuffle(pool.filter(r => r !== s.reading), rand).slice(0, 3);
   // 같은 길이의 읽기가 모자라면(東西南北) 소리 순서를 바꾼 것으로 채운다
   for (let i = 0; wrong.length < 3 && i < 50; i++) {
     const mixed = shuffle(Array.from(s.reading), rand).join('');

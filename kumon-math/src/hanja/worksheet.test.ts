@@ -63,11 +63,10 @@ describe('시험지 한 장', () => {
     }
   });
 
-  test('문장 속 유월·시월은 헷갈리는 오답(육월·십월)이 보기에 있다', () => {
+  test('유월·시월(소리가 바뀌는 낱말)은 정답에도 보기에도 나오지 않는다', () => {
     for (let seed = 1; seed < 200; seed++) {
-      for (const { q } of makeWorksheet(new Set(), seeded(seed)).filter(s => s.part === 1)) {
-        if (q.answer === '유월') expect(q.choices).toContain('육월');
-        if (q.answer === '시월') expect(q.choices).toContain('십월');
+      for (const { q } of makeWorksheet(new Set(), seeded(seed))) {
+        for (const t of [q.answer, ...q.choices]) expect(['유월', '시월', '육월', '십월']).not.toContain(t);
       }
     }
   });

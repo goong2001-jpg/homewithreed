@@ -303,7 +303,15 @@ export function hunEum(h: Hanja): string {
   return `${h.hun} ${h.eum}`;
 }
 
-/** 8급 글자로만 된 단어인지 — 읽기(독음) 문제에 쓴다 */
+/**
+ * 소리가 특별히 바뀌는 낱말 — 六月은 "육월"이 아니라 "유월", 十月은 "십월"이 아니라 "시월".
+ * 맞는 읽기지만 7살에게는 "육월"이 틀렸다는 게 헷갈리므로 읽기 문제에는 내지 않는다
+ * (한자 카드의 활용 단어와 설명에는 그대로 보여 준다).
+ */
+export const SPECIAL_READINGS = new Set(['유월', '시월']);
+
+/** 8급 글자로만 된 단어인지 — 읽기(독음) 문제에 쓴다. 소리가 바뀌는 낱말(유월·시월)은 뺀다 */
 export function isExamWord(w: HanjaWord): boolean {
+  if (SPECIAL_READINGS.has(w.reading)) return false;
   return Array.from(w.hanja).every(c => HANJA.some(h => h.char === c));
 }

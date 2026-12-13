@@ -103,3 +103,14 @@ describe('한자 문제', () => {
     expect(many.every(q => '一二三四五六七八九十'.includes(q.char))).toBe(true);
   });
 });
+
+describe('소리가 바뀌는 낱말', () => {
+  test('유월·시월은 오늘 공부·모의고사 문제의 정답에도 보기에도 나오지 않는다', () => {
+    const all = new Set(HANJA.map(h => h.char));
+    for (let i = 0; i < 300; i++) {
+      for (const q of [...mockExam(all), ...questionsFor(['六', '十', '月'], all)]) {
+        for (const t of [q.answer, ...q.choices]) expect(['유월', '시월']).not.toContain(t);
+      }
+    }
+  });
+});
