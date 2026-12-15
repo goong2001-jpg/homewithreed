@@ -16,6 +16,13 @@ const PENCIL = '#6d6d78';
 const RED = '#d6403a';
 const LINE = '#dbe4f0';
 
+/** "지우와" / "하준과" — 이름 끝 글자에 받침이 있으면 '과' */
+export function withWa(name: string): string {
+  const last = name.charCodeAt(name.length - 1);
+  if (last < 0xac00 || last > 0xd7a3) return `${name}와(과)`;
+  return name + ((last - 0xac00) % 28 ? '과' : '와');
+}
+
 const hasHanja = (s: string) => /[一-鿿]/.test(s);
 const NUM = '①②③④⑤';
 
@@ -159,7 +166,7 @@ export default function Worksheet({ known, name, onFinish, onClose }: {
     <div style={paper}>
       <Rings />
       <div style={{ textAlign: 'center', fontSize: 19, fontWeight: 900, letterSpacing: 1, paddingBottom: 6, borderBottom: `2px solid ${INK}` }}>
-        {name ? `${name}와(과) ` : ''}8급 한자시험 연습
+        {name ? `${withWa(name)} ` : ''}8급 한자시험 연습
       </div>
       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', fontSize: 12, fontWeight: 800, color: PENCIL, margin: '4px 0 6px' }}>
         <span>{isoToday()}</span>

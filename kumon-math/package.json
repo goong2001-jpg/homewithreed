@@ -23,7 +23,8 @@
     "start": "react-scripts start",
     "build": "react-scripts build",
     "test": "react-scripts test",
-    "eject": "react-scripts eject"
+    "eject": "react-scripts eject",
+    "build:hanja": "REACT_APP_EDITION=hanja REACT_APP_TITLE='한자 8급' REACT_APP_DESCRIPTION='그림 이야기로 배우는 대한검정회 한자 8급 30자 — 따라 쓰기, 시험지, 모의고사' PUBLIC_URL=/homewithreed/hanja BUILD_PATH=build-hanja react-scripts build && cp scripts/hanja-edition/manifest.json build-hanja/manifest.json && rm -rf build-hanja/avatar"
   },
   "eslintConfig": {
     "extends": [

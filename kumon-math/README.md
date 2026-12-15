@@ -104,6 +104,17 @@
   - 확인: OpenAI Whisper(`openai/whisper-medium`, MIT)로 다시 받아 적어 원문과 비교 — 결과는 `scripts/hanja-tts/verify-report.json`.
   - 다시 만들기: `scripts/hanja-tts/README.md` (글자·낱말을 더하면 다시 돌려야 하고, 빠지면 `src/hanja/audio.test.ts` 가 실패합니다).
 
+## 🈶 친구용 한자 배포판 (`/homewithreed/hanja/`)
+
+한자 탭만 따로 떼어 친구들에게 나눠 주는 앱입니다. 같은 코드를 `REACT_APP_EDITION=hanja` 로 한 번 더 빌드할 뿐이라
+한자 내용을 고치면 두 앱이 함께 바뀝니다 (`src/edition.ts`).
+
+- 주소: https://goong2001-jpg.github.io/homewithreed/hanja/ (배포 워크플로가 `site/hanja/` 에 넣는다)
+- 다른 점: 탭 없이 한자 화면만 · 우리 집 보상 쿠폰(500원·로블록스·TV) 대신 칭찬 도장 · 위에 "✏️ 내 이름" 칸
+  (시험지·모의고사 합격장에 들어감) · 제목 "한자 8급" · `public/avatar` 그림은 뺌
+- 직접 빌드: `npm run build:hanja` → `build-hanja/`
+- 기록은 각자의 기기(브라우저)에만 저장됩니다. 우리 집 앱과 같은 주소(github.io)라, 같은 기기에서 열면 한자 진도는 서로 이어집니다.
+
 ## 놀이터 놀이 (11가지)
 
 | 놀이 | 하는 일 |

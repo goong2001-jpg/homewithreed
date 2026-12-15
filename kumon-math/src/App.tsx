@@ -4,6 +4,7 @@ import WordScreen from './screens/WordScreen';
 import Loading from './components/Loading';
 import { playClick } from './utils/sounds';
 import { startStudyTimer } from './words/studyTime';
+import { HANJA_ONLY } from './edition';
 
 // 기본 탭(영어 단어)만 바로 싣고, 나머지 화면은 그 탭을 눌렀을 때 따로 내려받는다 (번들 다이어트)
 const PlayScreen = lazy(() => import('./screens/PlayScreen'));
@@ -61,6 +62,15 @@ export default function App() {
     playClick();
     try { localStorage.setItem(TAB_KEY, id); } catch {}
   };
+
+  // 친구들에게 나눠 주는 한자 배포판 — 탭 없이 한자 화면만
+  if (HANJA_ONLY) {
+    return (
+      <div style={{ fontFamily: "'Nunito', 'Noto Sans KR', sans-serif" }}>
+        <Suspense fallback={<Loading />}><HanjaScreen /></Suspense>
+      </div>
+    );
+  }
 
   return (
     <div style={{ fontFamily: "'Nunito', 'Noto Sans KR', sans-serif" }}>

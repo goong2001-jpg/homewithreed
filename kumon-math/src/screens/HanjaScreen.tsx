@@ -11,6 +11,7 @@ import { allUnitsDone, SETS_PER_HANJA_UNIT } from '../hanja/plan';
 import HanjaStory, { HANJA_FONT } from '../hanja/HanjaStory';
 import HanjaTrace from '../hanja/HanjaTrace';
 import VoiceHelp from '../hanja/VoiceHelp';
+import { HANJA_ONLY } from '../edition';
 import Worksheet from '../hanja/Worksheet';
 import { SHEET_PART1, SHEET_PART2 } from '../hanja/worksheet';
 import { drawCoupon, CouponKind } from '../words/coupons';
@@ -233,7 +234,7 @@ export default function HanjaScreen() {
   const { gameState, addPoints } = useGameState();
   const { bump } = useMissions();
   const { markActive } = useStreak();
-  const { settings } = useSettings();
+  const { settings, change: changeSettings } = useSettings();
   const [view, setView] = useState<View>('today');
   const [part, setPart] = useState<'story' | 'write'>('story');
   const [openCard, setOpenCard] = useState<Hanja | null>(null);
@@ -281,7 +282,8 @@ export default function HanjaScreen() {
   }, [markActive, addPoints, answer, firstTry]);
 
   const couponCount = perfect ? COUPONS_FOR_PERFECT : 1;
-  const canDraw = progress.phase === 'done' && progress.rewardedRound !== progress.round && hanjaCouponsLeft > 0 && !drawn.length;
+  // 친구용 한자 배포판에는 우리 집 보상 쿠폰이 없다 (칭찬 도장만)
+  const canDraw = !HANJA_ONLY && progress.phase === 'done' && progress.rewardedRound !== progress.round && hanjaCouponsLeft > 0 && !drawn.length;
   const draw = () => {
     const prizes = Array.from({ length: couponCount }, () => drawCoupon());
     if (earnHanjaCoupons(prizes.map(p => p.id))) { setDrawn(prizes); markRewarded(); playStreak(); }
@@ -303,6 +305,21 @@ export default function HanjaScreen() {
           ⭐ {gameState.points}
         </div>
       </div>
+
+      {/* 친구용 배포판: 이름을 직접 적는다 (시험지·모의고사 합격장에 들어간다) */}
+      {HANJA_ONLY && (
+        <label style={{
+          display: 'flex', alignItems: 'center', gap: 8, width: '100%', maxWidth: 380, marginBottom: 8,
+          fontSize: 13, fontWeight: 800, color: '#6b5b7a',
+        }}>
+          ✏️ 내 이름
+          <input value={settings.childName} maxLength={10} placeholder="이름을 적어 주세요"
+            onChange={e => changeSettings({ childName: e.target.value })} style={{
+              flex: 1, padding: '7px 10px', borderRadius: 10, border: '2px solid #e6e1f5', fontSize: 14,
+              fontFamily: 'inherit', fontWeight: 800, color: '#44405e', background: 'white',
+            }} />
+        </label>
+      )}
 
       {/* 한국어 읽기가 안 되면 고치는 법 */}
       <VoiceHelp />
@@ -430,7 +447,13 @@ export default function HanjaScreen() {
                 </div>
               )}
               {drawn.length > 0 && <div style={{ fontSize: 13, fontWeight: 700, color: '#5b4a6a' }}>🎟️ 쿠폰 지갑에 담았어요!</div>}
-              {!canDraw && !drawn.length && progress.rewardedRound !== progress.round && (
+              {HANJA_ONLY && (
+                <div style={{
+                  display: 'inline-block', margin: '4px 0 6px', padding: '10px 18px', borderRadius: '50%',
+                  border: '4px double #d6403a', color: '#d6403a', fontSize: 17, fontWeight: 900, transform: 'rotate(-8deg)',
+                }}>{perfect ? '💯 참 잘했어요' : '🌟 잘했어요'}</div>
+              )}
+              {!HANJA_ONLY && !canDraw && !drawn.length && progress.rewardedRound !== progress.round && (
                 <div style={{ fontSize: 13, color: '#888', fontWeight: 700 }}>오늘 한자 쿠폰은 다 받았어요. 그래도 별은 계속 받아요! ⭐</div>
               )}
               <button onClick={() => { playClick(); nextRound(); }} style={{ ...bigBtn(), marginTop: 12 }}>

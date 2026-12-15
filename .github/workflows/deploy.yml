@@ -38,6 +38,12 @@ jobs:
           npm ci
           npm run build
 
+      # 친구들에게 나눠 주는 한자 8급만 있는 배포판 → /homewithreed/hanja/
+      # 같은 코드를 REACT_APP_EDITION=hanja 로 한 번 더 빌드한다 (쿠폰 없음, 이름은 친구가 적음)
+      - name: Build kumon-math hanja edition
+        working-directory: kumon-math
+        run: npm run build:hanja
+
       - name: Build receipt-tracker
         working-directory: receipt-tracker
         run: |
@@ -98,6 +104,8 @@ jobs:
         run: |
           mkdir -p site
           cp -r kumon-math/build/. site/
+          mkdir -p site/hanja
+          cp -r kumon-math/build-hanja/. site/hanja/
           mkdir -p site/receipt-tracker
           cp -r receipt-tracker/build/. site/receipt-tracker/
           mkdir -p site/safety-exam
