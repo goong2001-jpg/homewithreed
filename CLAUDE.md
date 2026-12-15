@@ -18,3 +18,6 @@
 `seed-town`(아이가 커 가며 투자를 배우는 가족 게임) 작업은 시작 전에 `seed-town/HANDOFF.md` 를 먼저 읽는다.
 기획·결정사항·단계 로드맵·중단 기준이 거기 있고, 작업이 끝나면 그 파일의 "지금 상태"와 "다음 할 일"을 고친다.
 숫자·가게·소식·배지는 전부 `seed-town/data.js`, 규칙은 `seed-town/engine.js` 에 있다.
+
+## 잠의 탑 (sleep-tower)
+`sleep-tower`(잠든 시간으로 기사를 강화하는 수면 습관 게임) 작업은 시작 전에 `sleep-tower/HANDOFF.md` 를 먼저 읽고, 끝나면 "지금 상태"와 "다음 할 일"을 고친다.
