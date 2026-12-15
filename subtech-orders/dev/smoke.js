@@ -409,6 +409,30 @@ SV7 O 1000개 명판있슴
     const n0 = ld.length; await card().locator('[data-w=tagged]').click(); await lp.waitForFunction(() => LN.orders.some(o => o.cust === '특이상사' && o.tagged));
     ok(ld.length === n0 && /✓ 명판/.test(await card().locator('.lnspec').textContent()), '확인한 뒤에는 다시 안 물어봄, 초록 ✓ 표시');
     ok(!e3.length, '오류 없음' + (e3.length ? ': ' + e3.join(' | ') : '')); await p3.close(); await lp.close(); }
+  // v25: 박스 추천(확실·추정·참고) · 맞힘률 · 생산 카드 박스 표시와 실제 박스 고치기
+  { const p4 = await browser.newPage({ viewport: { width: 420, height: 900 } }); const e4 = []; p4.on('pageerror', e => e4.push(e.message)); p4.on('dialog', d => d.accept());
+    await p4.goto(URL); await p4.waitForFunction(() => document.getElementById('st').textContent === '');
+    await p4.evaluate(() => new Promise(r => { const rows = []; for (let n = 0; n < 60; n++) rows.push(['2026-10-01', 'CJ', '거래' + n, 'SV7 X ' + (n % 3 ? 50 : 10), 1, n % 3 ? '대' : '소', '']); rows.push(['2026-10-02', 'CJ', '박스상사', 'STT-1.3DE 60/\nSTT-2.6DE 60', 4, '대', '']); rows.push(['2026-10-02', 'CJ', '박스상사', 'STT-1.3DE 60/\nSTT-2.6DE 60', 1, '중', '']);
+      call('histImport', { rows }, () => call('saveOrders', { orders: [{ cust: '박스상사', items: [{ name: 'STT-1.3DE', sensor: '', qty: 60, unit: '', note: '' }, { name: 'STT-2.6DE', sensor: '', qty: 60, unit: '', note: '' }], carrier: 'CJ', ship: '택배선불', due: S.today },
+        { cust: '새상사', items: [{ name: 'SV7', sensor: 'X', qty: 55, unit: '', note: '' }], carrier: 'CJ', ship: '택배선불', due: S.today }] }, x => { mergeOrders(x.orders); call('recData', {}, y => { setRec(y); r(); }); })); }));
+    await p4.click('#nav [data-v=print]');
+    const pc1 = p4.locator('#pList .card').filter({ hasText: '박스상사' }), pc2 = p4.locator('#pList .card').filter({ hasText: '새상사' });
+    ok(/✓ 추천\(확실\): 같은 주문 기록/.test(await pc1.locator('.rec.lv').textContent()) && await pc1.locator('.rec.lv.sure').count() === 1, '송장: 같은 주문이면 초록 "추천(확실)"');
+    ok(/⚠ 추천\(추정\)/.test(await pc2.locator('.rec.lv').textContent()) && await pc2.locator('.rec.lv.sure').count() === 0, '송장: 계산한 추천은 노란 "추정 — 확인하세요"');
+    await pc1.screenshot({ path: path.join(OUT, '26-box-rec.png') });
+    await p4.click('#nav [data-v=more]'); await p4.click('[data-act=recTest]');
+    ok(/시험한 송장 <b>\d+<\/b>건 · 추천이 똑같이 맞음 <b>\d+%/.test(await p4.innerHTML('#recMsg')), '더보기: 박스 추천 맞힘률');
+    const lp = await browser.newPage({ viewport: { width: 420, height: 900 } }); const ld = []; lp.on('dialog', d => { ld.push(d.message()); d.accept(d.type() === 'prompt' ? (/실제로 쓴 박스/.test(d.message()) ? '대5 극소1' : '홍길동') : undefined); });
+    await lp.goto(URL + '?view=line'); await lp.waitForFunction(() => S.role === 'line' && document.getElementById('lnSt').textContent === '');
+    await lp.evaluate(() => new Promise(r => call('saveOrders', { orders: [{ cust: '박스상사', items: [{ name: 'SV7', sensor: 'X', qty: 10, unit: '', note: '' }], carrier: 'CJ', ship: '택배선불', due: S.today }, { cust: '안뽑은상사', items: [{ name: 'H7', sensor: 'X', qty: 5, unit: '', note: '' }], carrier: 'CJ', ship: '택배선불', due: S.today }] },
+      x => call('markPrinted', { ids: [x.orders[0].id], box: { [x.orders[0].id]: [{ k: '대', b: 4 }, { k: '중', b: 1 }] } }, () => { lineLoad(true); r(); }))));
+    await lp.waitForFunction(() => LN.orders.some(o => o.cust === '박스상사' && o.printed));
+    const lc = () => lp.locator('.lncard').filter({ hasText: '박스상사' });
+    ok(/📦 대 4박스 · 중 1박스/.test(await lc().locator('.lnbox').textContent()) && await lp.locator('.lncard').filter({ hasText: '안뽑은상사' }).locator('.lnbox').count() === 0, '생산 카드: 송장 뽑은 건만 어떤 박스인지 표시');
+    await lc().locator('.lnbox').click(); await lp.waitForFunction(() => LN.orders.some(o => o.cust === '박스상사' && o.boxReal));
+    ok(/실제 대 5박스 · 극소 1박스/.test(await lc().locator('.lnbox.real').textContent()) && /송장 대 4박스/.test(await lc().locator('.lnbox small').textContent()), '다르게 쌌으면 눌러서 실제 박스 적기 (송장 박스도 같이 보임)');
+    await lc().screenshot({ path: path.join(OUT, '27-line-box.png') });
+    ok(!e4.length, '오류 없음' + (e4.length ? ': ' + e4.join(' | ') : '')); await p4.close(); await lp.close(); }
   await browser.close(); server.close();
   console.log(fail ? `\n실패 ${fail}개` : '\n모두 통과'); process.exit(fail ? 1 : 0);
 })().catch(e => { console.error(e); process.exit(1); });

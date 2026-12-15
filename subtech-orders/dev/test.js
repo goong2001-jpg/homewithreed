@@ -89,6 +89,20 @@ eq(OP.suggest(M, [{ name: 'SV7', qty: 100 }], 'CJ').box, [{ k: '대', b: 2 }], '
 eq(OP.suggest(M, [{ name: 'SV7', qty: 8 }], 'CJ').box, [{ k: '소', b: 1 }], 'SV7 8 → 소 1');
 eq(OP.suggest(M, [{ name: 'H7', qty: 50 }], '경동').box, [{ k: '소', b: 1, f: 5000 }], '경동 운임도 같이');
 ok(OP.suggest(M, [{ name: '처음보는것', qty: 3 }], 'CJ') === null, '기록 없으면 추천 안 함');
+// v25: 확실·추정·참고 + 생산이 고친 실제 박스 + 맞힘률 시험
+ok(OP.suggest(M, [{ name: 'STT-1.3DE', qty: 60 }, { name: 'STT-2.6DE', qty: 60 }], 'CJ').lv === '확실', '같은 주문 기록 = 확실');
+let sg = OP.suggest(M, [{ name: 'STT-1.3DE', qty: 55 }, { name: 'STT-2.6DE', qty: 66 }], 'CJ');
+ok(sg.lv === '추정' && /±20%/.test(sg.how) && OP.boxSig(sg.box) === '대4 중1', '품목 같고 수량 ±20% → 비슷한 주문 (추정)');
+ok(OP.suggest(M, [{ name: 'SV7', qty: 100 }], 'CJ').lv === '추정', '품목별 계산 = 추정');
+sg = OP.suggest(M, [{ name: '처음보는것', qty: 3 }], 'CJ', 'b');
+ok(sg && sg.lv === '참고' && OP.boxSig(sg.box) === '소1', '기록 없는 품목 → 이 거래처 지난번 박스 (참고)');
+sg = OP.suggest(M, [{ name: 'SV7', qty: 50, note: '한박스포장' }], 'CJ');
+ok(sg.lv === '참고' && /포장 지시/.test(sg.how), '포장 지시가 있으면 참고로 낮춤');
+const M2 = OP.buildRec(hist, [['CJ', 'd', [{ name: 'STT-1.3DE', qty: 60 }, { name: 'STT-2.6DE', qty: 60 }], [{ k: '대', b: 5 }]]]);
+eq(OP.suggest(M2, [{ name: 'STT-1.3DE', qty: 60 }, { name: 'STT-2.6DE', qty: 60 }], 'CJ').box, [{ k: '대', b: 5 }], '생산이 고친 실제 박스가 옛 기록보다 우선');
+eq(OP.boxLabel([{ k: '대', b: 4 }, { k: '중', b: 1 }, { k: '대', b: 1 }]), '대 5박스 · 중 1박스', '박스 글: 같은 크기 합침');
+const th = []; for (let n = 0; n < 30; n++) th.push(['CJ', 'x' + n, 'SV7 X ' + (n % 3 ? 50 : 10), 1, n % 3 ? '대' : '소', 0]);
+const RT = OP.recTest(th); ok(RT.n === 6 && RT.by['확실'].n === 6 && RT.by['확실'].ok === 6, '맞힘률 시험: 뒤 20%를 앞 80%로 맞힘');
 
 console.log('3) 엑셀 양식');
 const def = { name: '써브텍', phone: '02-0000-0000', addr: '경기도 포천시' };
@@ -205,7 +219,7 @@ ok(rep.sheets[0].merges.some(m => m.join() === '2,2,4,2') && rep.sheets[0].merge
     const dl = api('deletedList').list;
     ok(dl.filter(x => x.id === d1.id || x.id === rest.id).length === 2 && dl.some(x => x.id === d1.id && /STT-2.6 60/.test(x.items)), '삭제기록 탭에 보관');
     api('restoreOrders', { ids: [d1.id] });
-    const back = api('boot').orders.find(o => o.id === d1.id);
+    const back = api('boot').orders.find(o => o.id === d1.id) || api('searchOld', { q: d1.cust }).orders.find(o => o.id === d1.id);   // 출고일이 21일 지나면 첫 화면엔 없음
     ok(back && back.items[0].ord === 120 && back.shipped === '2026-11-17' && !api('deletedList').list.some(x => x.id === d1.id) && api('deletedList').list.some(x => x.id === rest.id), '되살리기: 그대로 돌아오고 삭제기록에서 빠짐');
     { const t = api('saveOrders', { orders: [Object.assign({}, B, { id: undefined })] }).orders[0];
       ok(t.id !== rest.id && t.id !== d1.id, '지운 주문의 ID는 새 주문에 다시 쓰지 않음');
@@ -286,10 +300,19 @@ ok(rep.sheets[0].merges.some(m => m.join() === '2,2,4,2') && rep.sheets[0].merge
     api('saveOrders', { orders: [stale] });
     const after = api('boot').orders.find(o => o.id === p1.id);
     ok(after.memo === '사무실이 고침' && after.ready && after.readyBy === '김철수', '사무실 저장이 생산의 준비완료를 덮어쓰지 않음');
+    // v25: 생산이 실제 박스 적기
+    let bx = api('lineBox', { id: p1.id, box: [{ k: '대', b: 3 }, { k: '중', b: 1 }], by: '김철수' }).order;
+    ok(bx.boxReal && bx.boxReal.box.length === 2 && bx.boxReal.by === '김철수' && bx.boxReal.at, '생산: 실제 박스 저장 (누가·언제)');
+    api('saveOrders', { orders: [Object.assign({}, api('boot').orders.find(o => o.id === p1.id), { boxReal: null, memo: '또 고침' })] });
+    ok(api('boot').orders.find(o => o.id === p1.id).boxReal.box[0].b === 3, '사무실 저장이 실제 박스를 지우지 않음');
+    const rd = api('recData'); ok(rd.real.some(x => x[3].length === 2 && x[2].length), '박스 추천 재료에 실제 박스 포함');
+    throws(() => api('lineBox', { id: p1.id, box: [{ k: '왕', b: 1 }], by: '김' }), '모르는 박스 크기 거절');
+    ok(api('lineBox', { id: p1.id, box: [], by: '김' }).order.boxReal === null, '비우면 실제 박스 지움');
     // 권한
     api('setPin', { pin: '1111' }); api('setPin', { pin: '2222', kind: 'line' }, '1111');
     ok(api('boot', {}, '0000').needPin && api('lineBoot', {}, '0000').needPin, '암호가 틀리면 아무것도 못 봄');
     ok(api('lineBoot', {}, '2222').orders.length >= 2 && api('lineMark', { id: p2.id, what: 'tagged', on: true, by: '이' }, '2222').order.tagged, '생산 암호: 생산 화면 보기·버튼 됨');
+    ok(api('lineBox', { id: p2.id, box: [{ k: '소', b: 2 }], by: '이' }, '2222').order.boxReal.box[0].b === 2, '생산 암호로 실제 박스 적기 됨');
     throws(() => api('boot', {}, '2222'), '생산 암호로 사무실 화면(boot) 거절');
     throws(() => api('saveOrders', { orders: [stale] }, '2222'), '생산 암호로 주문 수정 거절');
     throws(() => api('deleteOrders', { ids: [p1.id] }, '2222'), '생산 암호로 삭제 거절');

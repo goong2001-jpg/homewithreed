@@ -269,18 +269,31 @@ var OP = (function () {
   function baseKey(name) { return norm(String(name || '').split(/\s+/)[0]); }   // "H10 7단계" → h10
   function typeOf(k) { k = trim(k).replace(/\d+$/, ''); return REL[k] ? k : ''; }
   function pct(a, p) { a = a.slice().sort(function (x, y) { return x - y; }); return a[Math.min(a.length - 1, Math.floor(a.length * p))]; }
-  function buildRec(hist) {
-    var M = { exact: {}, cap: {}, fare: {} }, groups = [], g = null, raw = {};
+  // v25: 같은 주문(확실) → 품목·수량 비슷(±20%, 추정) → 품목별 부피 계산(추정) → 이 거래처 지난번 박스(참고)
+  //  real: [[운송, 받는분, 품목[{name,qty}], 박스[{k,b}]]] — 생산이 고친 "실제 박스" (옛 기록보다 나중으로 침)
+  function groupsOf(hist) {
+    var groups = [], g = null;
     (hist || []).forEach(function (r) {
-      var k = typeOf(r[4]), b = +r[3] || 0, f = +r[5] || 0, c = r[0];
-      if (k && f) { var fk = c + '|' + k, F = M.fare[fk] || (M.fare[fk] = {}); F[f] = (F[f] || 0) + 1; }
+      var k = typeOf(r[4]), b = +r[3] || 0, c = r[0];
       if (!k || !b) { g = null; return; }
-      if (g && g.c === c && g.n === r[1] && g.t === r[2]) g.box.push({ k: k, b: b });
-      else { g = { c: c, n: r[1], t: r[2], box: [{ k: k, b: b }] }; groups.push(g); }
+      if (g && g.c === c && g.n === r[1] && g.t === r[2] && g.s === (r[6] || '')) g.box.push({ k: k, b: b });
+      else { g = { c: c, n: r[1], t: r[2], s: r[6] || '', box: [{ k: k, b: b }] }; groups.push(g); }
     });
+    return groups;
+  }
+  function namesKey(items) { return items.map(function (i) { return norm(i.name); }).sort().join('|'); }
+  function buildRec(hist, real) {
+    var M = { exact: {}, near: {}, cap: {}, fare: {}, last: {} }, raw = {};
+    (hist || []).forEach(function (r) { var k = typeOf(r[4]), f = +r[5] || 0; if (k && f) { var fk = r[0] + '|' + k, F = M.fare[fk] || (M.fare[fk] = {}); F[f] = (F[f] || 0) + 1; } });
+    var groups = groupsOf(hist);
+    (real || []).forEach(function (x) { var bx = (x[3] || []).map(function (y) { return { k: typeOf(y.k), b: +y.b || 0 }; }).filter(function (y) { return y.k && y.b; });
+      if (bx.length) groups.push({ c: x[0], n: x[1], items: (x[2] || []).filter(function (i) { return i && i.name && i.qty !== '' && i.qty != null; }).map(function (i) { return { name: i.name, qty: +i.qty }; }), box: bx }); });
     groups.forEach(function (g) {
-      var items = itemsOfText(g.t); if (!items.length) return;
-      M.exact[keyOf(items)] = g.box;
+      var items = g.items || itemsOfText(g.t); if (!items.length) return;
+      M.last[g.c + '|' + g.n] = g.box; M.last['|' + norm(g.n)] = g.box;
+      var ek = keyOf(items), E = M.exact[ek] || (M.exact[ek] = { n: 0 }); E.box = g.box; E.n++;
+      var nk = namesKey(items), Q = {}; items.forEach(function (i) { Q[norm(i.name)] = (Q[norm(i.name)] || 0) + (+i.qty || 0); });
+      var N = M.near[nk] || (M.near[nk] = []); N.push({ q: Q, box: g.box }); if (N.length > 20) N.shift();
       if (items.length === 1 && g.box.length === 1) { // 한 품목·한 종류 박스 → 그 박스 한 개에 몇 개 담았는지
         var per = items[0].qty / g.box[0].b, t = g.box[0].k;
         [norm(items[0].name), baseKey(items[0].name)].forEach(function (nm, i) { if (i && nm === norm(items[0].name)) return;
@@ -293,29 +306,49 @@ var OP = (function () {
   }
   function capOf(M, name) { return M.cap[norm(name)] || M.cap[baseKey(name)] || null; }
   function bigCap(c) { if (c['대']) return c['대']; var best = 0; TYPES.forEach(function (t) { if (c[t]) best = Math.max(best, c[t] / REL[t]); }); return best; }
-  function suggest(M, items, carrier) {
+  function cloneBox(b) { return b.map(function (x) { return { k: x.k, b: x.b }; }); }
+  var PACKW = /박스|포장|합포|따로/;
+  // who: 받는분 이름(송장에 쓰는 이름) — 기록이 없을 때 이 거래처 지난번 박스를 '참고'로
+  function suggest(M, items, carrier, who) {
     if (!M) return null;
-    var its = (items || []).filter(function (i) { return i.qty !== '' && i.name; }); if (!its.length) return null;
-    var ex = M.exact[keyOf(its)], box = [], how = '비슷한 기록으로 계산';
-    if (ex) { box = ex.map(function (x) { return { k: x.k, b: x.b }; }); how = '같은 주문 기록'; }
-    else if (its.length === 1) {
-      var c = capOf(M, its[0].name); if (!c) return null;
-      var q = its[0].qty, big = bigCap(c), full = Math.floor(q / big + 0.02), rem = q - full * big;
-      if (full) box.push({ k: '대', b: full });
-      if (rem > big * 0.02) { var t = '대'; for (var j = 0; j < TYPES.length; j++) { var cp = c[TYPES[j]] || big * REL[TYPES[j]]; if (cp >= rem) { t = TYPES[j]; break; } }
-        if (t === '대' && full) box[0].b++; else box.push({ k: t, b: 1 }); }
-    } else {
+    var its = (items || []).filter(function (i) { return i.qty !== '' && i.qty != null && i.name; }); if (!its.length) return null;
+    var ex = M.exact[keyOf(its)], box = [], how = '', lv = '추정';
+    if (ex) { box = cloneBox(ex.box); how = '같은 주문 기록' + (ex.n > 1 ? ' ' + ex.n + '번' : ''); lv = '확실'; }
+    if (!box.length) { var N = M.near[namesKey(its)];
+      if (N) for (var j = N.length - 1; j >= 0; j--) { var ok = its.every(function (i) { var q0 = N[j].q[norm(i.name)], q = +i.qty; return q0 && Math.abs(q - q0) <= q0 * 0.2; });
+        if (ok) { box = cloneBox(N[j].box); how = '비슷한 주문 (수량 ±20%)'; break; } } }
+    if (!box.length && its.length === 1) {
+      var c = capOf(M, its[0].name);
+      if (c) { var q = +its[0].qty, big = bigCap(c), full = Math.floor(q / big + 0.02), rem = q - full * big;
+        if (full) box.push({ k: '대', b: full });
+        if (rem > big * 0.02) { var t = '대'; for (var j2 = 0; j2 < TYPES.length; j2++) { var cp = c[TYPES[j2]] || big * REL[TYPES[j2]]; if (cp >= rem) { t = TYPES[j2]; break; } }
+          if (t === '대' && full) box[0].b++; else box.push({ k: t, b: 1 }); }
+        how = '품목별 기록으로 계산'; }
+    } else if (!box.length) {
       var load = 0, miss = 0;
       its.forEach(function (i) { var c = capOf(M, i.name); if (c) load += i.qty / bigCap(c); else miss++; });
-      if (!load || miss) return null;
-      var fu = Math.floor(load + 0.02), re = load - fu;
-      if (fu) box.push({ k: '대', b: fu });
-      if (re > 0.03) { var tt = '대'; for (var k2 = 0; k2 < TYPES.length; k2++) if (REL[TYPES[k2]] >= re - 0.02) { tt = TYPES[k2]; break; }
-        if (tt === '대' && fu) box[0].b++; else box.push({ k: tt, b: 1 }); }
+      if (load && !miss) { var fu = Math.floor(load + 0.02), re = load - fu;
+        if (fu) box.push({ k: '대', b: fu });
+        if (re > 0.03) { var tt = '대'; for (var k2 = 0; k2 < TYPES.length; k2++) if (REL[TYPES[k2]] >= re - 0.02) { tt = TYPES[k2]; break; }
+          if (tt === '대' && fu) box[0].b++; else box.push({ k: tt, b: 1 }); }
+        how = '품목별 기록으로 계산'; }
     }
-    if (!box.length) box.push({ k: '극소', b: 1 });
+    if (!box.length && who) { var L = M.last[(carrier || '') + '|' + who] || M.last['|' + norm(who)]; if (L) { box = cloneBox(L); how = '이 거래처 지난번 박스'; lv = '참고'; } }
+    if (!box.length) return null;
+    if (its.some(function (i) { return PACKW.test(i.note || ''); })) { lv = '참고'; how += ' · 포장 지시 확인'; }
     box.forEach(function (x) { var f = M.fare[(carrier || '') + '|' + x.k]; if (f) x.f = f; });
-    return { box: box, how: how };
+    return { box: box, how: how, lv: lv };
+  }
+  function boxSig(b) { var m = {}; (b || []).forEach(function (x) { var k = typeOf(x.k) || x.k || '?'; m[k] = (m[k] || 0) + (+x.b || 1); }); return Object.keys(m).sort().map(function (k) { return k + m[k]; }).join(' '); }
+  function boxLabel(b) { var m = {}, o = []; (b || []).forEach(function (x) { var k = x.k || ''; if (!(k in m)) o.push(k); m[k] = (m[k] || 0) + (+x.b || 1); }); return o.map(function (k) { return (k ? k + ' ' : '') + m[k] + '박스'; }).join(' · '); }
+  // 맞힘률 시험: 옛 기록 앞 80%로 배우고 뒤 20%를 맞혀 봄 (박스 크기·수가 똑같으면 맞음)
+  function recTest(hist) {
+    hist = hist || []; var cut = Math.floor(hist.length * 0.8);
+    while (cut > 0 && cut < hist.length && hist[cut][1] === hist[cut - 1][1] && hist[cut][2] === hist[cut - 1][2]) cut++;
+    var M = buildRec(hist.slice(0, cut)), R = { n: 0, none: 0, by: { '확실': { n: 0, ok: 0 }, '추정': { n: 0, ok: 0 }, '참고': { n: 0, ok: 0 } } };
+    groupsOf(hist.slice(cut)).forEach(function (g) { var items = itemsOfText(g.t); if (!items.length) return; R.n++;
+      var s = suggest(M, items, g.c, g.n); if (!s) { R.none++; return; } var B = R.by[s.lv]; B.n++; if (boxSig(s.box) === boxSig(g.box)) B.ok++; });
+    return R;
   }
 
   /* ---------- 업체별 특이사항 (v24) ---------- */
@@ -360,7 +393,7 @@ var OP = (function () {
   }
 
   return { specials: specials, learnSpecs: learnSpecs, usual: usual, SPECS: SPECS.map(function (s) { return s[0]; }), splitMessages: splitMessages, parseOrder: parseOrder, itemParse: itemParse, expandItem: expandItem, learnMaps: learnMaps, shipParse: shipParse, shipLabel: shipLabel, findCust: findCust, norm: norm,
-    fmtPhone: fmtPhone, isAcc: isAcc, buildRec: buildRec, suggest: suggest, itemsOfText: itemsOfText, ymd: ymd, TYPES: TYPES };
+    fmtPhone: fmtPhone, isAcc: isAcc, buildRec: buildRec, suggest: suggest, recTest: recTest, boxLabel: boxLabel, boxSig: boxSig, itemsOfText: itemsOfText, ymd: ymd, TYPES: TYPES };
 })();
 if (typeof module !== 'undefined') module.exports = OP;
 </script>
