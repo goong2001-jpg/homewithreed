@@ -204,6 +204,44 @@ const ok = (cond, msg) => { console.log((cond ? '  ✓ ' : '  ✗ ') + msg); if 
   ok((await calls()).filter(x => x.check).length === c0 + 1, '칸 창 ✓ 지금 맞아요 → 확인 기록');
   await pg.locator('#locApp .panel [data-a="close"]').first().tap();
 
+  console.log('여러 칸 옮기기 · 꾹 눌러 삭제 · 끌어서 이동 (v56)');
+  await pg.goto(url); await pg.evaluate(() => localStorage.clear()); await pg.goto(url); await pg.waitForTimeout(800);
+  const has = async k => pg.evaluate(k => { const c = document.querySelector('#locApp .cell[data-k="' + k + '"]'); return !!c && /stocked|asg/.test(c.className) || !!(c && c.querySelector('.it')); }, k);
+  await L('bMore').tap(); await L('bGroup').tap(); await pg.waitForTimeout(150);
+  ok(await L('gmBar').isVisible(), '⚙️ 편집 → 여러 칸 옮기기 → 화살표 바');
+  await pg.locator('#locApp .cell[data-k="0,0"]').tap(); await pg.locator('#locApp .cell[data-k="0,1"]').tap(); await pg.waitForTimeout(100);
+  ok((await L('gmInfo').innerText()).includes('2칸'), '칸 2개 고름');
+  await pg.locator('#locApp [data-gm="0,1"]').tap(); await pg.waitForTimeout(300);
+  ok(!(await has('0,0')) && await has('0,1') && await has('0,2'), 'A1·A2 → 한 칸씩 오른쪽 (A2·A3)');
+  ok(await pg.locator('#locApp .grouping .cell.sel').count() === 2 && await pg.locator('#locApp .cell.sel[data-k="0,2"]').count() === 1, '고른 칸이 따라감 (한 번 더 누를 수 있게)');
+  await pg.locator('#locApp [data-gm="0,1"]').tap(); await pg.waitForTimeout(200);
+  ok(await has('0,2') && !(await has('0,0')), '시트 끝이면 안 옮김');
+  await L('bGmEnd').tap(); await L('bMore').tap(); await L('bGroup').tap();
+  await pg.locator('#locApp .cell[data-k="1,0"]').tap(); await pg.locator('#locApp .cell[data-k="1,1"]').tap();
+  await pg.locator('#locApp [data-gm="1,0"]').tap(); await pg.waitForTimeout(500);
+  let ap = (await calls()).filter(x => x.apply !== undefined && x.mv);
+  ok(ap.length === 1 && ap[0].mv.groups.length === 1 && ap[0].mv.groups[0].fromLoc === '1층 B2' && ap[0].mv.groups[0].toLoc === '1층 C2', '재고 있는 칸도 같이 ↓ (이동 기록 B2→C2)');
+  await L('bGmEnd').tap(); await pg.waitForTimeout(100);
+  ok(!(await L('gmBar').isVisible()), '끝 → 바 닫힘');
+  const touch = async (k, toK, hold) => pg.evaluate(async ([k, toK, hold]) => {
+    const el = document.querySelector('#locApp .cell[data-k="' + k + '"]'), r = el.getBoundingClientRect(), x = r.left + r.width / 2, y = r.top + r.height / 2;
+    const mk = (t, X, Y, list) => new TouchEvent(t, { bubbles: true, cancelable: true, touches: list ? [new Touch({ identifier: 1, target: el, clientX: X, clientY: Y })] : [], changedTouches: [new Touch({ identifier: 1, target: el, clientX: X, clientY: Y })] });
+    el.dispatchEvent(mk('touchstart', x, y, 1)); await new Promise(f => setTimeout(f, hold));
+    let X = x, Y = y;
+    if (toK) { const t = document.querySelector('#locApp .cell[data-k="' + toK + '"]').getBoundingClientRect(); X = t.left + t.width / 2; Y = t.top + t.height / 2;
+      el.dispatchEvent(mk('touchmove', (x + X) / 2, (y + Y) / 2, 1)); el.dispatchEvent(mk('touchmove', X, Y, 1)); }
+    el.dispatchEvent(mk('touchend', X, Y, 0));
+  }, [k, toK, hold]);
+  await touch('2,0', null, 550); await pg.waitForTimeout(250);
+  ok(await pg.locator('#locApp .panel').isVisible() && (await pg.locator('#locApp .panel h2').innerText()).includes('칸 삭제'), '꾹 눌렀다 떼면 → 칸 삭제 창');
+  await pg.locator('#locApp .panel [data-a="cancel"]').tap(); await pg.waitForTimeout(150);
+  ok(await pg.locator('#locApp .panel').isHidden() && await has('2,0'), '취소 → 창 닫히고 칸 그대로');
+  await touch('2,0', '0,0', 550); await pg.waitForTimeout(300);
+  ok(await has('0,0') && !(await has('2,0')), '꾹 눌러 끌어서 빈 칸에 놓으면 → 이동');
+  await touch('0,1', null, 150); await pg.waitForTimeout(300);
+  ok(await pg.locator('#locApp .panel').isHidden(), '짧게 누르면 삭제 창 안 뜸');
+  await pg.evaluate(() => { const b = document.querySelector('#locApp .panel [data-a="close"]'); if (b && !document.querySelector('#locApp .panel').hidden) b.click(); });
+
   ok(errs.length === 0, '페이지 오류 없음 ' + (errs.length ? JSON.stringify(errs) : ''));
   await b.close();
   console.log(fail ? `\n실패 ${fail}개` : '\n모두 통과');

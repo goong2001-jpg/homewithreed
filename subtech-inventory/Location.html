@@ -499,6 +499,13 @@
 :root[data-theme="dark"] #locApp .rsum .nm{color:#E5E7EB}
 :root[data-theme="dark"] #locApp .rsum .qq b{color:#93C5FD}
 :root[data-theme="dark"] #locApp .qtip.pre{background:#172554;color:#BFDBFE}
+/* 여러 칸 옮기기 (v56) */
+#locApp .gmBar{position:sticky;top:0;z-index:6;background:var(--paper);padding:8px 12px;flex-wrap:wrap;border-bottom:1.5px solid #1D4ED8}
+#locApp .gmBar span[data-el="gmInfo"]{flex:1 1 100%;font-size:14px}
+#locApp .gmar{display:flex;gap:6px}
+#locApp .gmar button{min-width:52px;min-height:48px;border:1.5px solid #1D4ED8;border-radius:8px;background:#1D4ED8;color:#fff;font-size:22px;font-weight:800}
+#locApp .gmBar button.ghost{min-height:48px;padding:0 14px}
+#locApp .grouping .cell.sel{outline:3px solid #1D4ED8;outline-offset:-3px}
 /* 📝 발주 메모 (v49) */
 #locApp .omemo{display:flex;align-items:center;gap:6px;margin:4px 0 6px}
 #locApp .omemo input{flex:1;min-width:0;min-height:44px;padding:6px 10px;border:1.5px dashed var(--line);border-radius:6px;background:var(--slot);color:var(--ink);font-size:15px}
@@ -566,17 +573,19 @@
     </div>
     <div class="tools tools2" data-el="tools2" hidden>
       <button data-el="bMerge">칸 합치기</button>
+      <button data-el="bGroup">여러 칸 옮기기</button>
       <button data-el="bLine">줄·칸 옮기기</button>
       <button data-el="bSheet">시트 설정</button>
       <button data-el="bBackup">가져오기·내보내기</button>
       <button data-el="bTheme" hidden>화면 어둡게</button>
     </div>
-    <p class="hint" data-el="hint">칸을 누르면 이름과 자재를 적을 수 있어요. 칸을 <b>길게 누른 채 끌면</b> 다른 칸으로 옮겨져요.</p>
+    <p class="hint" data-el="hint">칸을 누르면 이름과 자재를 적을 수 있어요. 칸을 <b>꾹 누른 채 끌면</b> 옮겨지고, <b>꾹 눌렀다 그냥 떼면</b> 삭제할지 물어봐요.</p>
     <div class="viewbar"><span class="vl">보기</span><div class="vseg" data-el="vSeg"><button data-v="map">배치</button><button data-v="name">이름</button><button data-v="full">전체</button></div></div>
     <div class="catbar" data-el="catBar"></div>
     <div class="stkbar" data-el="stkBar"></div>
     <div class="mergeBar" data-el="qtyBar" hidden><span>✏️ 수량 입력 중 — 칸을 누르면 바로 수량을 넣어요</span><button class="ghost" data-el="bQtyEnd">끝내기</button></div>
     <div class="mergeBar" data-el="moveBar" hidden><span data-el="moveInfo"></span><button class="ghost" data-el="bMvCancel">취소</button></div>
+    <div class="mergeBar gmBar" data-el="gmBar" hidden><span data-el="gmInfo"></span><span class="gmar"><button data-gm="0,-1" aria-label="왼쪽으로 한 칸">←</button><button data-gm="-1,0" aria-label="위로 한 칸">↑</button><button data-gm="1,0" aria-label="아래로 한 칸">↓</button><button data-gm="0,1" aria-label="오른쪽으로 한 칸">→</button></span><button class="ghost" data-el="bGmEnd">끝</button></div>
     <div class="mergeBar" data-el="mergeBar" hidden><span data-el="mergeInfo"></span><button class="ghost" data-el="bCancel">취소</button><button data-el="bDoMerge">합치기</button></div>
     <div class="wrap"><div class="grid" data-el="grid"></div></div>
   </main>
@@ -604,7 +613,7 @@ const lines=t=>String(t||'').split('\n').map(v=>v.trim()).filter(Boolean);
 const uid=()=>Math.random().toString(36).slice(2,9);
 const def=()=>({type:'slot',label:'',layers:[{t:''}],rs:1,cs:1});
 
-let S=null,mergeMode=false,sel=new Set(),cur=null,flashKey=null,delArm=false;
+let S=null,mergeMode=false,GM=false,sel=new Set(),cur=null,flashKey=null,delArm=false; // GM = 여러 칸 옮기기 (v56)
 let version=0,dirty=false,saving=false,saveTimer=null;
 /* 재고앱 연동: STK = {위치이름: [{id,name,cat,qty}]}, APP = 재고앱 주소 */
 let STK={},APP='',stockLoaded=false,pendingQ='',STAFF=[],ITEMS=[],ITEMMAP={};
@@ -1028,12 +1037,13 @@ function viewCls(s,r,c,x){if(x.type!=='slot')return CATF?' dimc':'';const ci=cel
   if(CATF)k+=ci.items.some(i=>i.cat===CATF)?' hit':' dimc';return k}
 function renderMerge(){
   E('floor').classList.toggle('merging',mergeMode);E('bMerge').classList.toggle('on',mergeMode);drawMore();
-  E('mergeBar').hidden=!mergeMode;E('hint').hidden=mergeMode;
+  E('mergeBar').hidden=!mergeMode;E('hint').hidden=mergeMode||GM;E('gmBar').hidden=!GM;E('floor').classList.toggle('grouping',GM);
+  if(GM)E('gmInfo').innerHTML=sel.size?`<b>${sel.size}칸</b> 골랐어요 · 화살표로 한 칸씩 옮겨요`:'옮길 칸을 모두 누르세요';
   E('mergeInfo').textContent=sel.size?`${sel.size}칸 선택됨 (선택한 칸을 감싸는 네모로 합쳐요)`:'합칠 칸을 차례로 누르세요';
 }
 
 /* ---------- 칸 ---------- */
-function tap(r,c){if(Date.now()-dragIgnoreClick<450)return;if(mergeMode&&staleBlock())return;const k=K(r,c);if(BPICK){bulkPick(r,c);return}if(PIN){pickIn(r,c);return}if(MV){pickDest(r,c);return}if(mergeMode){sel.has(k)?sel.delete(k):sel.add(k);render();return}if(VIEW==='map'&&!QM){VIEW='full';try{localStorage.setItem('subtek-loc-view','full')}catch(e){}flashCell(S.cur,r,c);toast('크게 보는 중 · 위쪽 "배치"를 누르면 전체로 돌아가요');return}cur={r,c};if(QM&&get(sh(),r,c).type==='slot'){openQty();return}openCell()}
+function tap(r,c){if(Date.now()-dragIgnoreClick<450)return;if(mergeMode&&staleBlock())return;const k=K(r,c);if(BPICK){bulkPick(r,c);return}if(PIN){pickIn(r,c);return}if(MV){pickDest(r,c);return}if(mergeMode||GM){sel.has(k)?sel.delete(k):sel.add(k);render();return}if(VIEW==='map'&&!QM){VIEW='full';try{localStorage.setItem('subtek-loc-view','full')}catch(e){}flashCell(S.cur,r,c);toast('크게 보는 중 · 위쪽 "배치"를 누르면 전체로 돌아가요');return}cur={r,c};if(QM&&get(sh(),r,c).type==='slot'){openQty();return}openCell()}
 function doMerge(){
   if(sel.size<2){toast('두 칸 이상 골라주세요');return}
   const s=sh();let r0=99,c0=99,r1=-1,c1=-1;
@@ -1645,53 +1655,59 @@ function drawLine(){
       toast(pl.swap?`${A}와 ${B} 자리를 바꿨어요`:`${A}를 ${B}로 옮겼어요`)},()=>{btn.disabled=false;btn.textContent='⇄ 옮기기'})};
 }
 
-/* ---------- 칸 끌어서 옮기기 ----------
-   폰: 칸을 0.4초 길게 누르면 끌기 시작 (그 전에 손가락이 움직이면 평소처럼 화면 스크롤)
-   PC: 마우스로 누른 채 움직이면 끌기. 빈 칸에 놓으면 옮기고, 내용 있는 칸에 놓으면 서로 자리 바꿈.
+/* ---------- 칸 끌어서 옮기기 · 꾹 눌러 삭제 (v56) ----------
+   폰: 칸을 0.4초 꾹 누르면 끌기 시작 (그 전에 손가락이 움직이면 평소처럼 화면 스크롤)
+       → 끌어서 다른 칸에 놓으면 옮기기 / 움직이지 않고 그냥 떼면 "이 칸 삭제할까요?" 창
+   PC: 마우스로 누른 채 움직이면 끌기, 오른쪽 클릭 = 삭제 창. 빈 칸에 놓으면 옮기고, 내용 있는 칸에 놓으면 서로 자리 바꿈.
    이름·메모·층·📌지정·재고가 같이 감 (재고는 '이동' 기록, 그때만 한 번 확인) */
 let DG=null,dragIgnoreClick=0;
-const dragAllowed=()=>!mergeMode&&!MV&&!PIN&&E('panel').hidden;
+const dragAllowed=()=>!mergeMode&&!GM&&!MV&&!PIN&&E('panel').hidden;
 function cellAt(x,y){const el=document.elementFromPoint(x,y),c=el&&el.closest?el.closest('.cell'):null;return c&&root.contains(c)&&c.dataset.k?c:null}
 function dragStart(cellEl,x,y){
   if(STALE)return false;
   const[r,c]=cellEl.dataset.k.split(',').map(Number),s=sh(),x0=get(s,r,c);
-  if(x0.rs*x0.cs>1){toast('합친 칸은 끌어서 옮길 수 없어요 — 줄·칸 옮기기를 쓰거나 먼저 풀어주세요');return false}
   if(!s.cells[K(r,c)]&&!cellHasStock(s,r,c)){toast('빈 칸이에요. 내용이 있는 칸을 끌어주세요');return false}
-  DG={r,c,el:cellEl,tgt:null,ghost:document.createElement('div')};
-  DG.ghost.className='dragghost';DG.ghost.textContent=code(r,c)+(x0.label?' '+x0.label:'')+' 옮기는 중 — 놓을 칸에서 손을 떼세요';
+  const fixed=x0.rs*x0.cs>1; // 합친 칸은 끌어서 못 옮김 (삭제 창은 열 수 있음)
+  DG={r,c,el:cellEl,tgt:null,fixed,ghost:document.createElement('div')};
+  DG.ghost.className='dragghost';DG.ghost.textContent=code(r,c)+(x0.label?' '+x0.label:'')+(fixed?' · 합친 칸은 끌어서 못 옮겨요 — 손을 떼면 삭제할지 물어봐요':' · 끌어서 놓으면 옮기기 / 그냥 떼면 삭제 묻기');
   root.appendChild(DG.ghost);cellEl.classList.add('dragsrc');
   try{navigator.vibrate&&navigator.vibrate(15)}catch(e){}
   dragMove(x,y);return true;
 }
 function dragMove(x,y){
   if(!DG)return;DG.ghost.style.left=Math.min(Math.max(x,90),innerWidth-90)+'px';DG.ghost.style.top=y+'px';
-  const t=cellAt(x,y),tg=t&&t!==DG.el?t:null;
+  const t=cellAt(x,y),tg=t&&t!==DG.el&&!DG.fixed?t:null;
   if(DG.tgt&&DG.tgt!==tg)DG.tgt.classList.remove('droptgt');DG.tgt=tg;if(tg)tg.classList.add('droptgt');
   // 화면 가장자리에서는 저절로 스크롤
   DG.ax=x<40?-1:x>innerWidth-40?1:0;DG.ay=y<90?-1:y>innerHeight-90?1:0;
   if((DG.ax||DG.ay)&&!DG.timer)DG.timer=setInterval(()=>{if(!DG)return;const w=root.querySelector('.wrap');if(DG.ax)w.scrollLeft+=DG.ax*14;if(DG.ay)window.scrollBy(0,DG.ay*14)},30);
   if(!DG.ax&&!DG.ay&&DG.timer){clearInterval(DG.timer);DG.timer=null}
 }
-function dragEnd(cancel){
+function dragEnd(cancel,askDel){
   if(!DG)return;const d=DG;DG=null;clearInterval(d.timer);d.ghost.remove();d.el.classList.remove('dragsrc');
   if(d.tgt)d.tgt.classList.remove('droptgt');dragIgnoreClick=Date.now();
+  if(askDel){askDelete(d.r,d.c);return}
   if(!cancel&&d.tgt){const[r2,c2]=d.tgt.dataset.k.split(',').map(Number);moveCell(d.r,d.c,r2,c2)}
 }
+/** 꾹 눌렀다 뗀 칸: "이 칸 삭제할까요?" (칸 삭제 창 — 재고가 있으면 조정/출고 고르기) */
+function askDelete(r,c){if(STALE&&staleBlock())return;const s=sh();if(!s.cells[K(r,c)]&&!cellHasStock(s,r,c))return;cur={r,c};openClearCell(s,r,c,{press:true})}
 (function(){
   const g=E('grid');let lp=null,md=null;
   g.addEventListener('touchstart',e=>{if(!dragAllowed()||e.touches.length!==1)return;const t=e.touches[0],cell=e.target.closest('.cell');if(!cell)return;
     lp={x:t.clientX,y:t.clientY,cell,timer:setTimeout(()=>{if(lp&&dragStart(lp.cell,lp.x,lp.y))lp.active=true;else lp=null},400)}},{passive:true});
   g.addEventListener('touchmove',e=>{if(!lp)return;const t=e.touches[0];
-    if(lp.active){if(e.cancelable)e.preventDefault();dragMove(t.clientX,t.clientY);return}
+    if(lp.active){if(e.cancelable)e.preventDefault();if(Math.abs(t.clientX-lp.x)>14||Math.abs(t.clientY-lp.y)>14)lp.moved=true;dragMove(t.clientX,t.clientY);return}
     if(Math.abs(t.clientX-lp.x)>8||Math.abs(t.clientY-lp.y)>8){clearTimeout(lp.timer);lp=null}},{passive:false});
-  const end=e=>{if(!lp)return;clearTimeout(lp.timer);if(lp.active)dragEnd(e.type==='touchcancel');lp=null};
+  // 꾹 눌렀다가 거의 안 움직이고 떼면 → 삭제 묻기 (끌다가 아무 데도 안 놓으면 아무 일 없음)
+  const end=e=>{if(!lp)return;clearTimeout(lp.timer);if(lp.active){const cancel=e.type==='touchcancel';dragEnd(cancel,!cancel&&DG&&!DG.tgt&&(!lp.moved||DG.fixed))}lp=null};
   g.addEventListener('touchend',end);g.addEventListener('touchcancel',end);
   g.addEventListener('mousedown',e=>{if(e.button!==0||!dragAllowed())return;const cell=e.target.closest('.cell');if(cell)md={x:e.clientX,y:e.clientY,cell}});
   window.addEventListener('mousemove',e=>{if(!md)return;
     if(!md.active){if(Math.abs(e.clientX-md.x)+Math.abs(e.clientY-md.y)<6)return;md.active=dragStart(md.cell,e.clientX,e.clientY);if(!md.active){md=null;dragIgnoreClick=Date.now();return}}
     dragMove(e.clientX,e.clientY)});
   window.addEventListener('mouseup',()=>{if(md&&md.active)dragEnd(false);md=null});
-  g.addEventListener('contextmenu',e=>{if(e.target.closest('.cell'))e.preventDefault()});
+  g.addEventListener('contextmenu',e=>{const cell=e.target.closest('.cell');if(!cell)return;e.preventDefault();
+    if(!('ontouchstart' in window)&&dragAllowed()&&cell.dataset.k){const[r,c]=cell.dataset.k.split(',').map(Number);askDelete(r,c)}}); // PC 오른쪽 클릭 = 삭제 묻기
 })();
 /** (r1,c1) 칸을 (r2,c2)로: 빈 자리면 옮기고, 내용이 있으면 서로 자리 바꿈 */
 function moveCell(r1,c1,r2,c2){
@@ -1723,9 +1739,41 @@ function moveCell(r1,c1,r2,c2){
   openPanel();
 }
 
+/* ---------- 여러 칸 옮기기 (v56) ----------
+   칸을 여러 개 고르고 ← ↑ ↓ → 로 한 칸씩 한꺼번에 밀기 (예: 빈 자리 옆 파렛트 3개를 한 칸씩 당기기).
+   옮길 자리는 비어 있거나 같이 고른 칸이어야 함. 이름·메모·층·📌지정·재고가 같이 가고, 재고는 '이동'으로 기록 (locApply 한 번) */
+function startGroup(first){if(staleBlock())return;if(MV)endMove();mergeMode=false;moreOpen=false;GM=true;sel.clear();if(first)sel.add(first);closePanel();render();
+  toast('옮길 칸을 모두 누르고 ← → ↑ ↓ 로 옮기세요');try{const b=E('gmBar');b.scrollIntoView({block:'nearest'})}catch(e){}}
+function endGroup(){GM=false;sel.clear();render()}
+function gmShift(dr,dc){
+  if(staleBlock())return;if(GAS&&!stockLoaded){toast('재고 정보를 불러오는 중이에요');return}
+  const s=sh();if(!sel.size){toast('옮길 칸을 먼저 눌러 고르세요');return}
+  const keys=[...sel],own=new Set(),rect=k=>{const[r,c]=k.split(',').map(Number),x=get(s,r,c);return{k,r,c,rs:x.rs||1,cs:x.cs||1}};
+  const rs=keys.map(rect);rs.forEach(q=>{for(let i=q.r;i<q.r+q.rs;i++)for(let j=q.c;j<q.c+q.cs;j++)own.add(K(i,j))});
+  const occ={};for(const k in s.cells){if(sel.has(k))continue;const x=s.cells[k],[r,c]=k.split(',').map(Number);
+    if(!(hasContent(x)||x.type!=='slot'||x.rs*x.cs>1||cellHasStock(s,r,c)))continue;for(let i=r;i<r+(x.rs||1);i++)for(let j=c;j<c+(x.cs||1);j++)occ[K(i,j)]=k}
+  const cov=covered(s),to={};
+  for(const q of rs){const nr=q.r+dr,nc=q.c+dc;
+    if(nr<0||nc<0||nr+q.rs>s.rows||nc+q.cs>s.cols){toast('시트 끝이라 더 못 옮겨요');return}
+    for(let i=nr;i<nr+q.rs;i++)for(let j=nc;j<nc+q.cs;j++){const p=K(i,j);if(own.has(p))continue;
+      if(occ[p]||cov[p]||(!s.cells[p]&&cellHasStock(s,i,j))){toast(`${code(i,j)}에 다른 내용이 있어요 — 그 칸도 같이 고르거나 먼저 비워주세요`);return}}
+    to[q.k]=K(nr,nc)}
+  const groups=[],lmap={};let neg=false;
+  rs.forEach(q=>{const[nr,nc]=to[q.k].split(',').map(Number);keysAt(s,q.r,q.c).forEach((lk,i)=>{const nk=slotKey(s,nr,nc,i);lmap[lk]=nk;const list=stockAt(lk);if(!list.length)return;if(list.some(z=>z.qty<0))neg=true;
+    groups.push({fromLoc:lk,toLoc:nk,moves:list.filter(z=>z.qty>0).map(z=>({id:z.id,qty:z.qty}))})})});
+  if(neg){toast('재고가 마이너스인 칸이 있어요. 0으로 정리한 뒤 옮겨주세요');return}
+  const N=clone(S),ns=N.sheets[S.cur],held={};keys.forEach(k=>{held[k]=ns.cells[k];delete ns.cells[k]});keys.forEach(k=>{if(held[k])ns.cells[to[k]]=held[k]});
+  if(N.bp){const nb={};Object.keys(N.bp).forEach(bk=>{const i=bk.indexOf('|'),loc=bk.slice(0,i);if(!lmap[loc])nb[bk]=N.bp[bk]});
+    Object.keys(N.bp).forEach(bk=>{const i=bk.indexOf('|'),loc=bk.slice(0,i);if(lmap[loc])nb[lmap[loc]+bk.slice(i)]=N.bp[bk]});N.bp=nb} // 칸에 기억한 1박스 개수도 따라감
+  const arrow=dr<0?'↑':dr>0?'↓':dc<0?'←':'→',names=rs.map(q=>code(q.r,q.c)).join('·');
+  const done=()=>{sel=new Set(keys.map(k=>to[k]));render();toast(`${names} ${arrow} 한 칸 옮겼어요${groups.length?` (재고 ${groups.length}곳 이동 기록)`:''}`)};
+  if(!groups.length){const c0=S.cur;S=N;S.cur=c0;save();done();return}
+  if(!confirm(`${names} (${keys.length}칸)을 ${arrow} 한 칸씩 옮길까요?\n재고 ${groups.length}곳도 같이 옮겨지고 '이동'으로 기록돼요.`))return;
+  commit(N,{groups,staff:lastStaff(),memo:'여러 칸 '+arrow+' '+names},done);
+}
 /* ---------- 칸 삭제: 내용(이름·메모·층·📌지정·합친 칸)과 재고까지 ----------
    재고가 있으면 거래로그에 '조정'(기본, 0으로 맞춤) 또는 '출고'로 차감 기록 — 위치도 저장과 한 번에(locApply) */
-function openClearCell(s,r,c){
+function openClearCell(s,r,c,o){
   if(GAS&&!stockLoaded){toast('재고 정보를 불러오는 중이에요. 잠시 후 다시 해주세요');return}
   const x=get(s,r,c),keys=keysAt(s,r,c),P=E('panelBody');P.dataset.kind='clear';
   const stockKeys=keys.filter(k=>stockAt(k).length),n=stockKeys.reduce((t,k)=>t+stockAt(k).length,0);
@@ -1742,7 +1790,7 @@ function openClearCell(s,r,c){
       <p class="note">${mode==='조정'?'잘못 들어간 재고·실사 정리용. 월별 출고에는 잡히지 않아요.':'실제로 나간 물건이면 출고. 월별 리포트 출고에 더해져요.'} 재고앱 이력에 남고, 거기서 <b>취소</b>할 수 있어요.</p>
       ${GAS?`<label class="f">담당자<select data-f="staff">${staff.map(v=>`<option${v===st?' selected':''}>${esc(v)}</option>`).join('')}</select></label>`:''}`:''}
     <div class="acts"><button data-a="cancel">취소</button><button class="danger arm" data-a="go">🗑 ${n?'재고 차감하고 ':''}칸 삭제</button></div>`;
-    P.querySelector('[data-a="close"]').onclick=closePanel;P.querySelector('[data-a="cancel"]').onclick=()=>drawCell();
+    P.querySelector('[data-a="close"]').onclick=closePanel;P.querySelector('[data-a="cancel"]').onclick=()=>{if(o&&o.press)closePanel();else drawCell()};
     P.querySelectorAll('[data-md]').forEach(b=>b.onclick=()=>{mode=b.dataset.md;draw()});
     P.querySelector('[data-a="go"]').onclick=e=>{
       const btn=e.target,ss=P.querySelector('[data-f="staff"]'),staffV=ss?ss.value:'';try{if(staffV)localStorage.setItem('subtek-staff',staffV)}catch(er){}
@@ -1789,10 +1837,12 @@ function drawCell(){
   <div class="acts">
     ${x.type==='slot'?(x.layers.length===1?'<button data-a="split">1층·2층으로 나누기</button>':`${x.layers.length<4?'<button data-a="addL">층 추가</button>':''}<button data-a="joinL">층 없애기</button>`):''}
     ${big?'<button data-a="unmerge">합친 칸 풀기</button>':''}
+    ${s.cells[K(r,c)]||cellHasStock(s,r,c)?'<button data-gmstart="1">⇄ 여러 칸 함께 옮기기</button>':''}
     ${s.cells[K(r,c)]||cellHasStock(s,r,c)?'<button class="danger" data-a="clearcell">🗑 이 칸 삭제</button>':''}
   </div>`;
   bindGo(P);if(x.type==='slot'&&GAS){bindQty(P,s,r,c,false);bindCkOne(P,s,r,c,()=>drawCell())}
   P.querySelectorAll('[data-bulk]').forEach(b=>b.onclick=()=>openBulk(b.dataset.bulk));
+  P.querySelectorAll('[data-gmstart]').forEach(b=>b.onclick=()=>startGroup(K(r,c)));
   P.querySelectorAll('[data-bulkcell]').forEach(b=>b.onclick=()=>openBulk(slotKey(s,r,c,0),{convert:{si:S.cur,r,c}}));
   P.querySelectorAll('[data-kind]').forEach(b=>b.onclick=()=>{const y=ensure(s,r,c);if(b.dataset.kind)y.kind=b.dataset.kind;else delete y.kind;save();renderGrid();drawCell()});
   P.querySelectorAll('[data-mvl]').forEach(b=>b.onclick=()=>startCellMove(s,r,c,[+b.dataset.mvl]));
@@ -2282,6 +2332,9 @@ E('bDoMerge').onclick=doMerge;
 E('bSheet').onclick=()=>{if(staleBlock())return;openSheet()};
 E('bBackup').onclick=()=>{if(staleBlock())return;openBackup()};
 E('bLine').onclick=()=>{if(staleBlock())return;openLine()};
+E('bGroup').onclick=()=>{if(GM){endGroup();return}startGroup()};
+E('bGmEnd').onclick=endGroup;
+E('gmBar').querySelectorAll('[data-gm]').forEach(b=>b.onclick=()=>{const[dr,dc]=b.dataset.gm.split(',').map(Number);gmShift(dr,dc)});
 /* 칸 크기(글자 크기) — 이 기기에 기억 */
 const ZOOM=[{cw:64,ch:56,fz:11},{cw:96,ch:78,fz:13.5},{cw:124,ch:96,fz:15.5},{cw:156,ch:118,fz:18}];
 let zoom=1;try{const z=+localStorage.getItem('subtek-loc-zoom');if(z>=0&&z<ZOOM.length&&localStorage.getItem('subtek-loc-zoom')!==null)zoom=z}catch(e){}
