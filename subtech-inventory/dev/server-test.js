@@ -113,4 +113,11 @@ ok(Object.values(st).every(s => s.total === 0 && s.boxes === 0), '전체 초기�
   ok(ck && ck.by === '홍길동' && ck.ty === '실사' && Math.abs(ck.t - r.t) < 5, '최종 수정일이 방금으로 (실사 · 담당자)');
   ok(R('bootstrap').checks['A동1층! B2'].by === '홍길동', '앱 첫 데이터(bootstrap)에 checks 포함');
   throws(() => R('locCheck', { rows: [] }), '빈 확인 거절'); }
+
+// v55: 📦 박스당 개수 기억 (박스당수량 열 + '…(N박스×P)' 메모, 박스 많은 묶음)
+{ log.rows.push([new Date(), 'H10중하판||케이스', 'H10중하판', '케이스', 'A동1층! D2', '조정', '', '', 3840, 3840, 't', '위치도 수량 입력 0→3840 (1박스×100+20박스×192)', '']);
+  const bx = R('locBoxPer_');
+  ok(bx['A동1층! D2|H10중하판||케이스'] === 192 && bx['|H10중하판||케이스'] === 192, '메모에서 1박스 192개 (박스 많은 묶음)');
+  ok(bx['A동1층! B2|H10 사출 성신||케이스'] === 25, '박스당수량 열에서 25개');
+  ok(R('bootstrap').bx['A동1층! D2|H10중하판||케이스'] === 192, 'bootstrap에 bx 포함'); }
 console.log(fail ? `\n실패 ${fail}개` : '\n모두 통과'); process.exit(fail ? 1 : 0);

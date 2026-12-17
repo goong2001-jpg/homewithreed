@@ -19,6 +19,7 @@ const sample = {
     '0,0': { type: 'slot', label: '1자리', layers: [{ t: '', p: [{ id: 'SV7||기판', name: 'SV7' }] }], rs: 1, cs: 1, kind: '파렛트' },
     '0,1': { type: 'slot', label: '2자리', layers: [{ t: '', p: [{ id: 'SV7||기판', name: 'SV7' }] }], rs: 1, cs: 1 },
     '1,0': { type: 'slot', label: '', layers: [{ t: '', p: [{ id: 'X1||완포', name: 'X1' }] }, { t: '메모', p: [{ id: 'SV7||완포', name: 'SV7' }] }], rs: 1, cs: 1 } } }], cur: 0 }),
+  bx: { '1층 B2|SV7||기판': 25 },
   checks: { '1층 A1': { t: Date.now() - 40 * 864e5, by: '홍길동' }, '1층 A2': { t: Date.now() - 3 * 864e5, by: '김철수' } },
   items: [
     { id: 'SV7||기판', name: 'SV7', cat: '기판', unit: 100, safe: 0, total: 50, boxes: 0, locs: { '1층 B2': 50 } },
@@ -36,7 +37,7 @@ const mock = `<script>
 var DATA=${JSON.stringify(data)};
 var ITEMS=DATA.items, MAP=localStorage.getItem('mockMap')||DATA.map, SV=+(localStorage.getItem('mockSV')||DATA.ver||1);
 window.CALLS=[];
-function boot(){return {items:ITEMS,staff:['홍길동','김철수'],locations:[],layout:[],version:'${VER}',appUrl:'',checks:JSON.parse(JSON.stringify(DATA.checks||{})),loc:{version:SV,data:MAP}}}
+function boot(){return {items:ITEMS,staff:['홍길동','김철수'],locations:[],layout:[],version:'${VER}',appUrl:'',checks:JSON.parse(JSON.stringify(DATA.checks||{})),bx:DATA.bx||{},loc:{version:SV,data:MAP}}}
 var DELAY=+(localStorage.getItem('mockDelay')||20);
 function item(id){return ITEMS.filter(function(x){return x.id===id})[0]}
 function sumLocs(it){it.total=Object.keys(it.locs).reduce(function(a,k){return a+it.locs[k]},0)}

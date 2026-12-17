@@ -529,3 +529,22 @@ function locCheck(p) {
     lock.releaseLock();
   }
 }
+/** 📦 박스당 개수 기억 (v55): 거래로그의 박스당수량 열, 또는 '위치도 수량 입력 … (20박스×192)' 메모에서 가장 최근 값.
+ *  → {"위치|품목ID": 박스당, "|품목ID": 어디서든 가장 최근} — 실사 때 "지금 20박스"로 보여주려고 */
+function locBoxPer_() {
+  const log = SpreadsheetApp.getActive().getSheetByName(TAB_LOG), out = {};
+  if (!log || log.getLastRow() < 2) return out;
+  log.getRange(2, 1, log.getLastRow() - 1, 12).getValues().forEach(r => {
+    const id = String(r[1] || ''), loc = String(r[4] || '').trim(), memo = String(r[11] || '');
+    if (!id || memo.indexOf('전체 수량 초기화') === 0) return;
+    let p = Number(r[7]) || 0;
+    if (!(p > 0)) { // 메모의 "N박스×P" 중 박스가 가장 많은 묶음
+      const re = /(\d+)박스×(\d+)/g; let m, best = 0;
+      while ((m = re.exec(memo))) if (Number(m[1]) > best) { best = Number(m[1]); p = Number(m[2]); }
+    }
+    if (!(p > 0)) return;
+    if (loc) out[loc + '|' + id] = p;
+    out['|' + id] = p;
+  });
+  return out;
+}

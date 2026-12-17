@@ -483,6 +483,22 @@
 :root[data-theme="dark"] #locApp .ckbox.old{background:#2E2410;color:#FDE68A;border-color:#B45309}
 :root[data-theme="dark"] #locApp .ckbox.none{background:#2E1414;color:#FECACA;border-color:#B91C1C}
 :root[data-theme="dark"] #locApp .runbar{background:#172554;color:#BFDBFE}
+#locApp .qtip.pre{margin:8px 0 4px;padding:6px 8px;border-radius:6px;background:#EFF6FF;color:#1E3A8A;font-size:14px;line-height:1.45}
+#locApp .rsum{margin:0 0 8px;padding:8px 10px;border:1.5px solid #93C5FD;border-radius:8px;background:#fff}
+#locApp .rsum .rsh{font-size:13px;color:var(--sub);margin-bottom:2px}
+#locApp .rsum .rs{display:flex;align-items:center;gap:8px;padding:5px 0;border-top:1px dashed var(--line)}
+#locApp .rsum .rs:first-of-type{border-top:0}
+#locApp .rsum .nm{flex:1;min-width:0;font-size:15px;font-weight:700;color:#1F2326}
+#locApp .rsum .nm small{font-weight:400;color:#64748B;margin-left:2px}
+#locApp .rsum .nm i{font-style:normal;font-size:12px;color:#fff;background:#64748B;border-radius:3px;padding:0 4px}
+#locApp .rsum .qq{flex:0 0 auto;text-align:right;line-height:1.25}
+#locApp .rsum .qq b{font-size:19px;color:#1D4ED8}
+#locApp .rsum .qq b.z{color:#B91C1C}
+#locApp .rsum .qq small{display:block;font-size:12px;color:#64748B}
+:root[data-theme="dark"] #locApp .rsum{background:#1E2427}
+:root[data-theme="dark"] #locApp .rsum .nm{color:#E5E7EB}
+:root[data-theme="dark"] #locApp .rsum .qq b{color:#93C5FD}
+:root[data-theme="dark"] #locApp .qtip.pre{background:#172554;color:#BFDBFE}
 /* 📝 발주 메모 (v49) */
 #locApp .omemo{display:flex;align-items:center;gap:6px;margin:4px 0 6px}
 #locApp .omemo input{flex:1;min-width:0;min-height:44px;padding:6px 10px;border:1.5px dashed var(--line);border-radius:6px;background:var(--slot);color:var(--ink);font-size:15px}
@@ -656,7 +672,8 @@ function arrived(id){if(STALE)return '';let t='';if(isOut(id)){const wasOrd=isOr
    CHK = {위치 이름: {t: 시각(ms), by: 담당자, ty: 입고|출고|이동|조정|실사}} — 서버가 거래로그에서 계산(locChecks_).
    숫자가 바뀌거나(입고·출고·이동·조정) 실사에서 "✓ 맞아요"를 누르면 그 날이 됨.
    칸 하나에 층이 여럿이면 셀 게 있는 층 중 가장 오래된 날짜가 그 칸의 날짜. 30일(CK_DUE) 넘게 손 안 댄 칸 = 실사할 칸. */
-let CHK={},RUN=null;const CK_DUE=30,CK_DAY=864e5;
+let CHK={},RUN=null,BX={}; // BX = 📦 서버가 거래로그에서 찾은 박스당 개수 {"위치|품목ID"|"|품목ID": 개수} (v55)
+const CK_DUE=30,CK_DAY=864e5;
 const ckDays=t=>Math.max(0,Math.floor((Date.now()-t)/CK_DAY));
 const ckMd=t=>{const d=new Date(t);return (d.getMonth()+1)+'/'+d.getDate()};
 const ckAgo=t=>{const n=ckDays(t);return n===0?'오늘':n===1?'어제':n+'일 전'};
@@ -714,9 +731,16 @@ function openChkList(){if(!stockLoaded){toast('재고를 불러오는 중이에�
 function runGo(i,counted){if(!RUN)return;if(counted)RUN.done++;
   if(i>=RUN.list.length){const n=RUN.done;RUN=null;closePanel();renderOutBtn();toast(`📋 실사 끝! ${n}칸 확인했어요`);return}
   RUN.i=i;const w=RUN.list[i];flashCell(w.si,w.r,w.c);cur={r:w.r,c:w.c};openRunCell()}
+/** 실사 창 맨 위: 이 칸에 있어야 할 것 — 박스 수로 (1박스 개수를 알면) (v55) */
+function runSumHTML(s,r,c){const ls=qtyRows(s,r,c).filter(l=>l.rows.length),multi=ls.length>1;
+  return `<div class="rsum"><div class="rsh">이 칸에 있어야 할 것</div>${ls.map(l=>l.rows.map(w=>{const bp=boxPer(l.k,w.id),q=w.qty;
+    const nb=bp>0&&q>0?Math.floor(q/bp):0,rm=bp>0&&q>0?q-nb*bp:0;
+    const big=q<=0?'<b class="z">0개</b>':bp>0&&nb?`<b>📦 ${fmtN(nb)}박스</b>${rm?` <b>+ ${fmtN(rm)}개</b>`:''}`:`<b>${fmtN(q)}개</b>`;
+    return `<div class="rs"><span class="nm">${multi?`<i>${l.i+1}층</i> `:''}${esc(w.name)}${w.cat?`<small>(${esc(w.cat)})</small>`:''}</span><span class="qq">${big}${bp>0&&nb?`<small>1박스 ${fmtN(bp)} · ${fmtN(q)}개</small>`:''}</span></div>`}).join('')).join('')}</div>`}
 function openRunCell(){const s=sh(),{r,c}=cur,x=get(s,r,c),P=E('panelBody'),ck=cellChk(s,r,c);P.dataset.kind='cell';P.dataset.run='1';
   P.innerHTML=`<div class="ph"><h2>${shTag()}${code(r,c)}${x.label?` <small>${esc(x.label)}</small>`:''}</h2><button class="x" data-a="close">그만</button></div>
   <div class="runbar"><b>📋 실사 ${RUN.i+1} / ${RUN.list.length}</b><span>${ck&&ck.t?`최종 수정 ${ckMd(ck.t)} (${ckAgo(ck.t)}${ck.ty?' · '+esc(ck.ty):''})`:'수량 미입력 — 세어서 넣어주세요'}</span></div>
+  ${runSumHTML(s,r,c)}
   <button class="ckok" data-ckok="1">✓ 수량 맞아요 → 다음 칸</button>
   <div class="rnav"><button data-rskip="1">건너뛰기 →</button>${RUN.i>0?'<button data-rprev="1">← 이전 칸</button>':''}</div>
   <p class="note" style="margin:4px 0 8px">다르면 아래에 센 대로 적고 <b>💾 저장 → 다음 칸</b></p>
@@ -748,7 +772,8 @@ function paintX(root){root.querySelectorAll('[data-xx]').forEach(b=>{const on=is
 /* 박스당 수량 기억: 위치도 데이터 S.bp = {"위치|품목ID": 박스당 수량} — 모두의 폰에 공유 (v46) */
 const bpKey=(loc,id)=>loc+'|'+id;
 /** 이 칸 이 품목의 1박스 개수: 이 칸에서 쓴 값 → 품목 기본박스입수 → 0(모름) */
-function boxPer(loc,id){const v=S&&S.bp&&S.bp[bpKey(loc,id)];return v>0?v:((ITEMMAP[id]||{}).unit>0?+ITEMMAP[id].unit:0)}
+/** 1박스 개수: 이 칸에서 쓴 값(S.bp) → 기록에서 찾은 이 칸 값(BX) → 품목 기본박스입수 → 기록에서 찾은 그 품목 값 (v55) */
+function boxPer(loc,id){const v=S&&S.bp&&S.bp[bpKey(loc,id)];if(v>0)return +v;const b=BX[bpKey(loc,id)];if(b>0)return +b;const u=(ITEMMAP[id]||{}).unit;if(u>0)return +u;const g=BX['|'+id];return g>0?+g:0}
 /** 박스 줄이 한 가지 박스당 수량이면 그 칸·품목에 기억. 품목 기본박스입수가 비어 있으면 서버에도 채움 */
 function rememberPer(loc,id,lines){const ps=[...new Set((lines||[]).filter(l=>l.boxes>0&&l.per>0).map(l=>+l.per))];if(ps.length!==1||!S)return;
   const per=ps[0];if(!S.bp)S.bp={};if(S.bp[bpKey(loc,id)]!==per){S.bp[bpKey(loc,id)]=per;save()}
@@ -1814,7 +1839,7 @@ function qItemHTML(q,j,T){const c=qCalc(q),chg=c.used&&!c.bad&&c.total!==q.q0;
   ${memoInput(q.id)}${isOut(q.id)||memoOf(q.id)||supOf(q.id)?supSel(q.id):''}
   ${qBoxHTML(q)}
   <div class="qio"><button data-qin="1">＋ 입고 (더하기)</button><button data-qout="1"${q.q0>0?'':' disabled'}>－ 출고 (빼기)</button></div>
-  <div class="qtip">또는 다시 세어서 전체 수량 맞추기 ↓</div>
+  ${q.pre?`<div class="qtip pre">📦 앱 숫자 = <b>${q.pre.nb?fmtN(q.pre.nb)+'박스':''}${q.pre.rm?(q.pre.nb?' + ':'')+fmtN(q.pre.rm)+'개':''}</b> <small>(1박스 ${fmtN(q.pre.bp)}개)</small><br>세어 보고 <b>다르면 박스 수만</b> 고치세요 ↓</div>`:'<div class="qtip">또는 다시 세어서 전체 수량 맞추기 ↓</div>'}
   ${q.lines.map((l,li)=>`<div class="qline"><input data-qb="${li}" type="number" inputmode="numeric" min="0" value="${esc(l.b)}" placeholder="0" aria-label="박스 수"><span>박스 ×</span>
     <input data-qp="${li}" type="number" inputmode="numeric" min="0" value="${esc(l.p)}" placeholder="박스당" aria-label="박스당 수량"><span>개</span>
     <b class="qsub" data-qs="${li}">${nInt(l.b)&&nInt(l.p)?'= '+fmtN(nInt(l.b)*nInt(l.p)):''}</b>${q.lines.length>1?`<button class="qdel" data-qdel="${li}" aria-label="이 줄 지우기">✕</button>`:''}</div>`).join('')}
@@ -1834,7 +1859,9 @@ function qtyHTML(s,r,c,compact){
 function bindQty(P,s,r,c,compact){
   const T=totals(),Q=[];
   qtyRows(s,r,c).forEach(l=>{const box=P.querySelector(`[data-ql0="${CSS.escape(l.k)}"]`);if(!box)return;
-    box.innerHTML=l.rows.map(w=>{const unit=(ITEMMAP[w.id]||{}).unit;const bp=boxPer(l.k,w.id);Q.push({k:l.k,id:w.id,name:w.name,cat:w.cat,pin:w.pin,q0:w.qty,lines:[{b:'',p:bp>0?String(bp):(unit>0?String(unit):'')}],loose:'',bn:0,bp:bp>0?String(bp):''});
+    box.innerHTML=l.rows.map(w=>{const unit=(ITEMMAP[w.id]||{}).unit;const bp=boxPer(l.k,w.id);const q={k:l.k,id:w.id,name:w.name,cat:w.cat,pin:w.pin,q0:w.qty,lines:[{b:'',p:bp>0?String(bp):(unit>0?String(unit):'')}],loose:'',bn:0,bp:bp>0?String(bp):''};
+      if(bp>0&&w.qty>0){const nb=Math.floor(w.qty/bp),rm=w.qty-nb*bp;q.pre={nb,rm,bp};if(nb)q.lines[0].b=String(nb);q.loose=rm||!nb?String(rm):''} // 📦 지금 앱 숫자를 박스로 미리 채움 (v55) — 센 박스 수만 고치면 됨
+      Q.push(q);
       return qItemHTML(Q[Q.length-1],Q.length-1,T)}).join('')});
   const allIns=()=>[...P.querySelectorAll('.qitem input:not([data-omemo])')];
   const bindItem=el=>{const j=+el.dataset.qi,q=Q[j];
@@ -2292,7 +2319,7 @@ if(HOSTED){
       const o=loc&&loc.data?parse(loc.data):null;version=(loc&&loc.version)||0;const c=S?S.cur:0;
       if(o){S=o;S.cur=c;fixCur();setStatus(cached?'최신 확인 중…':'저장됨')}else if(!S){S=seed();save()}render();applyPendingQ()},
     /** 재고앱의 품목 목록(items[].locs)으로 위치별 재고를 만듦 — 서버에 다시 묻지 않음 */
-    setStock(items,staff,checks){if(checks&&typeof checks==='object')CHK=checks;STK={};ITEMS=[];ITEMMAP={};(items||[]).forEach(it=>{const x={id:it.id,name:String(it.name),cat:String(it.cat||''),unit:Number(it.unit)||0};ITEMS.push(x);ITEMMAP[x.id]=x;
+    setStock(items,staff,checks,bx){if(checks&&typeof checks==='object')CHK=checks;if(bx&&typeof bx==='object')BX=bx;STK={};ITEMS=[];ITEMMAP={};(items||[]).forEach(it=>{const x={id:it.id,name:String(it.name),cat:String(it.cat||''),unit:Number(it.unit)||0};ITEMS.push(x);ITEMMAP[x.id]=x;
         Object.keys(it.locs||{}).forEach(k=>{const q=Number(it.locs[k])||0;if(q)(STK[k]=STK[k]||[]).push({id:x.id,name:x.name,cat:x.cat,qty:q})})});
       Object.keys(STK).forEach(k=>STK[k].sort((a,b)=>b.qty-a.qty));if(staff&&staff.length)STAFF=staff;stockLoaded=true;
       if(S){renderGrid();renderStockBar();renderOutBtn();if(query())renderResults()}},

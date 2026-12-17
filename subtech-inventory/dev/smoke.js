@@ -187,6 +187,9 @@ const ok = (cond, msg) => { console.log((cond ? '  ✓ ' : '  ✗ ') + msg); if 
   ok((await pg.locator('#locApp .runbar').innerText()).includes('2 / 3'), '다음 칸 2/3으로');
   await pg.locator('#locApp [data-rskip]').tap(); await pg.waitForTimeout(250);
   ok((await pg.locator('#locApp .runbar').innerText()).includes('3 / 3'), '건너뛰기 → 3/3');
+  ok((await pg.locator('#locApp .rsum').innerText()).includes('📦 2박스'), '실사 창에 있어야 할 박스 수 (50개 = 25×2)');
+  ok(await pg.locator('#locApp .qitem[data-qi="0"] [data-qb="0"]').inputValue() === '2' && await pg.locator('#locApp .qitem[data-qi="0"] [data-qp="0"]').inputValue() === '25', '다시 세기 칸에 2박스 × 25 미리 채움');
+  ok(await pg.locator('#locApp .qitem.chg').count() === 0, '미리 채운 그대로면 바뀐 것 없음');
   const n0 = (await calls()).filter(x => x.setQty).length;
   await pg.locator('#locApp .qitem[data-qi="0"] [data-qb="0"]').fill('1'); await pg.locator('#locApp .qitem[data-qi="0"] [data-ql]').fill('5');
   await pg.locator('#locApp [data-qsave="1"]').tap(); await pg.waitForTimeout(400);
