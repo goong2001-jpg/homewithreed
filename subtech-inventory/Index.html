@@ -336,7 +336,7 @@ window.addEventListener('online',function(){ netBar(); notice('인터넷이 다�
 document.addEventListener('DOMContentLoaded',netBar);
 </script>
 <script>
-var HTML_VERSION = 'v53'; // 업데이트 확인용 (Code.gs의 APP_VERSION과 짝)
+var HTML_VERSION = 'v54'; // 업데이트 확인용 (Code.gs의 APP_VERSION과 짝)
 var DATA = { items: [], staff: [], locations: [], layout: [] };
 var MEMOS = null, MF = { extras: [] }, BUILDS = [], BF = { parts: [] };
 var BOMROWS = null, MEMO_SHOWN = 50, PREFETCHED = false;
@@ -351,7 +351,7 @@ var OXF = [['plate','명판'],['bizSticker','상호스티커'],['dateSticker','�
 var BOOT_KEY='subtek-boot-v1', FROM_CACHE=false;
 function saveBoot(d){ try{ if(!d||!d.loc||!d.loc.data) return; var j=JSON.stringify(d); if(j.length<3500000) localStorage.setItem(BOOT_KEY,j); else localStorage.removeItem(BOOT_KEY); }catch(e){} }
 /* v36: 서버 최신이 지금 화면(폰 저장본)과 똑같으면 다시 그리지 않음 → 켤 때 버벅임 없음 */
-function bootSig(d){ try{ return JSON.stringify([d.items,d.staff,d.locations,d.layout||[]]); }catch(e){ return ''; } }
+function bootSig(d){ try{ return JSON.stringify([d.items,d.staff,d.locations,d.layout||[],d.checks||{}]); }catch(e){ return ''; } }
 function sameAsShown(d){ return !!(FROM_CACHE && DATA && window.locApi && d.loc && d.version===HTML_VERSION && bootSig(d)===bootSig(DATA) && locApi.confirm(d.loc.version)); }
 function bootDone(d){ FROM_CACHE=false; if(!PREFETCHED){ PREFETCHED=true; setTimeout(prefetchTabs, 400); } applyDeepLink(); }
 google.script.run.withSuccessHandler(function(d){ if(sameAsShown(d)){ bootDone(d); return; } saveBoot(d); onBoot(d,false); }).withFailureHandler(onErr).appBoot();
@@ -359,12 +359,14 @@ google.script.run.withSuccessHandler(function(d){ if(sameAsShown(d)){ bootDone(d
 var PERSIST_T=null;
 function persistBoot(now){ if(FROM_CACHE) return; clearTimeout(PERSIST_T); PERSIST_T=setTimeout(function(){
   var snap=window.locApi&&locApi.snapshot(); if(!snap) return;
-  saveBoot({items:DATA.items, staff:DATA.staff, locations:DATA.locations, layout:DATA.layout, version:DATA.version, appUrl:DATA.appUrl, loc:snap}); }, now?0:1000); }
+  saveBoot({items:DATA.items, staff:DATA.staff, locations:DATA.locations, layout:DATA.layout, version:DATA.version, appUrl:DATA.appUrl, checks:DATA.checks||{}, loc:snap}); }, now?0:1000); }
 window.addEventListener('pagehide', function(){ if(PERSIST_T) persistBoot(true); });
 /** 위치도에 데이터 넣기 + 보관칸 목록(locMap)은 위치도에서 바로 계산 */
+/** 📋 칸별 마지막 확인일 {위치: {t, by}} (v54) — 위치도와 같은 객체를 나눠 써서, 위치도에서 확인하면 폰 저장본에도 남음 */
+function chkData(){ if(!DATA.checks||typeof DATA.checks!=='object') DATA.checks={}; return DATA.checks; }
 function feedLoc(d,needLM,cached){
   if(!window.locApi) return;
-  locApi.setStock(DATA.items, DATA.staff);
+  locApi.setStock(DATA.items, DATA.staff, chkData());
   if(d.loc!==undefined) locApi.init(d.loc, !!cached);
   if(needLM){ var lm=locApi.slots(); if(lm) DATA.locMap=lm; }
 }
@@ -680,7 +682,7 @@ function resetAll(){
   google.script.run.withSuccessHandler(function(res){
     google.script.run.withSuccessHandler(function(d){
       DATA.items=d.items; DATA.locMap=d.locMap||DATA.locMap; indexSlots();
-      if(window.locApi){ locApi.setStock(DATA.items, DATA.staff); }
+      if(window.locApi){ locApi.setStock(DATA.items, DATA.staff, chkData()); }
       renderTotal(); notice('완료! 모든 수량이 0이 되었어요. (조정 '+res.rows+'줄)\n이제 위치도에서 ✏️ 수량 입력으로 칸마다 넣으면 돼요.');
     }).withFailureHandler(function(e){ notice(e,1); renderTotal(); }).bootstrap();
   }).withFailureHandler(function(e){ notice(e,1); renderTotal(); }).resetAllStock({confirm:t.trim(), staff:val('staffSel')});
@@ -839,6 +841,8 @@ window.locHost = {
   },
   /** 재고X(발주 필요) 표시가 바뀌면 */
   orderChanged: function(){ if(CURV==='total') renderTotal(); },
+  /** 📋 실사로 칸 확인일이 바뀌면 (v54) — 폰 저장본에도 남기기 */
+  checksChanged: function(){ persistBoot(); },
   /** 위치도 칸 구성이 바뀌면 보관 위치 목록·📌지정 다시 */
   mapChanged: function(lm){ DATA.locMap=lm||{sheets:[],slots:[]}; indexSlots(); persistBoot(); var v=val('locSel'); fillLoc('locSel', v); ensureLocOption('locSel', v); document.getElementById('locSel').value=v; }
 };
@@ -852,7 +856,7 @@ function quietRefresh(){
   google.script.run.withSuccessHandler(function(d){
     if(window.locApi && d.loc && bootSig(d)===bootSig(DATA) && d.loc.version===locApi.ver()) return; // 바뀐 게 없으면 그대로
     saveBoot(d);
-    DATA.items=d.items; DATA.staff=d.staff; DATA.locations=d.locations; DATA.layout=d.layout||[]; if(d.locMap) DATA.locMap=d.locMap;
+    DATA.items=d.items; DATA.staff=d.staff; DATA.locations=d.locations; DATA.layout=d.layout||[]; DATA.checks=d.checks||{}; if(d.locMap) DATA.locMap=d.locMap;
     if(window.locApi && !locApi.busy()) feedLoc(d,!d.locMap);
     indexSlots(); catColorMap=null; fillDatalists(); fillLoc('locSel'); if(CURV==='total') renderTotal();
     if(CURV==='stock') renderStock(); if(CURV==='search') renderSearch();
@@ -972,7 +976,7 @@ function go(v){
   CURV=v; document.getElementById('appbar').classList.toggle('hidden', v==='loc');
   ['Loc','Total','Search','Input','NewItem','Done','Stock','Report','Build','BomForm','BuildRun','Log','Memo','MemoForm','More'].forEach(function(n){document.getElementById('view'+n).classList.add('hidden');});
   document.getElementById('saveBtn').classList.add('hidden'); setNav(v);
-  if(v==='loc'){ show('Loc'); if(window.locApi) locApi.setStock(DATA.items, DATA.staff); } // 재고는 이미 받은 품목 목록으로 — 서버 안 부름
+  if(v==='loc'){ show('Loc'); if(window.locApi) locApi.setStock(DATA.items, DATA.staff, chkData()); } // 재고는 이미 받은 품목 목록으로 — 서버 안 부름
   if(v==='search'){ show('Search'); resetBar(); renderSearch(); }
   if(v==='input'){ show('Input'); document.getElementById('saveBtn').classList.remove('hidden'); }
   if(v==='newItem'){ show('NewItem'); resetBar('📦','새 품목 추가','품목을 새로 등록합니다'); }

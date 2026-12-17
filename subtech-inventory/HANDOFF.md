@@ -1,7 +1,7 @@
 # 써브텍 재고앱 — 인수인계 (새 채팅에서 이어가기)
 
 > 이 파일 하나만 읽으면 다음 작업자(사람이든 Claude든)가 **바로 고치고 배포까지** 할 수 있게 정리했습니다.
-> 마지막 갱신: 2026-11-11 · 앱 버전 **v53** · 이후 변경은 [`CHANGELOG.md`](CHANGELOG.md) (자동 기록)
+> 마지막 갱신: 2026-12-17 · 앱 버전 **v54** · 이후 변경은 [`CHANGELOG.md`](CHANGELOG.md) (자동 기록)
 
 ---
 
@@ -54,7 +54,7 @@ goong2001-jpg/homewithreed 저장소의 subtech-inventory(써브텍 재고앱) �
 | 파일 | 역할 |
 |---|---|
 | `Code.gs` | 서버 본체: `doGet`, `appBoot`/`bootstrap`, 입출고(`save`, `moveStock`, `adjustStock`, `saveNote`), 품목, BOM·조립, 메모, 월별 리포트, 시트 메뉴(`onOpen`), `resetStock`, `computeStock_` |
-| `Location.gs` | 위치도 서버: 저장(`locGet`/`locSave`/`locApply`), 칸 목록(`locSlots_`, `위치목록` 시트), 이동(`locMove`), 위치도에서 입고(`locQuickIn`)·출고(`locQuickOut`)·칸별 수량(`locSetQty`), 전체 초기화(`resetAllStock`). **배포 때 `LocationServer.gs` 이름으로 올라감** (HTML `Location`과 이름 충돌 방지) |
+| `Location.gs` | 위치도 서버: 저장(`locGet`/`locSave`/`locApply`), 칸 목록(`locSlots_`, `위치목록` 시트), 이동(`locMove`), 위치도에서 입고(`locQuickIn`)·출고(`locQuickOut`)·칸별 수량(`locSetQty`), 전체 초기화(`resetAllStock`), 실사(`locChecks_`·`locCheck`, v54). **배포 때 `LocationServer.gs` 이름으로 올라감** (HTML `Location`과 이름 충돌 방지) |
 | `Index.html` | 앱 화면 전체 (한 페이지): 아래 탭 = 📍위치도 · 🧮품목(총수량) · ☰더보기(입출고·현재고·조립·메모·리포트·이력·내보내기) |
 | `Location.html` | 위치도 화면. `Index.html` 안에 `<?!= locInclude() ?>`로 끼워짐 (`window.LOC_HOSTED=true`) |
 | `SpecMemos.gs` | 업체사양 263곳 → `메모` 탭 가져오기 (시트 메뉴, 백업/되돌리기) — 이미 실행 완료 |
@@ -94,8 +94,8 @@ goong2001-jpg/homewithreed 저장소의 subtech-inventory(써브텍 재고앱) �
 
 ### 화면 ↔ 서버, 위치도 ↔ 재고앱
 - 처음 한 번 `appBoot()` (품목·재고·담당자 + 위치도). 이후 탭 전환은 서버를 다시 부르지 않음. 위치별 재고(`STK`)는 `items[].locs`로 화면에서 계산.
-- `Location.html` → `window.locApi`: `init(loc, cached)`, `setStock(items, staff)`, `search(q)`, `editLoc(key)`, `busy()`, `slots()`, `snapshot()`, `orders()`, `orderMap()`, `clearOut(id)`, `openOrders()`
-- `Index.html` → `window.locHost`: `open(p)`, `itemUpserted(item)`, `stockChanged(stk)`, `mapChanged(slots)`, `orderChanged()`
+- `Location.html` → `window.locApi`: `init(loc, cached)`, `setStock(items, staff, checks)`, `search(q)`, `editLoc(key)`, `busy()`, `slots()`, `snapshot()`, `orders()`, `orderMap()`, `clearOut(id)`, `openOrders()`
+- `Index.html` → `window.locHost`: `open(p)`, `itemUpserted(item)`, `stockChanged(stk)`, `mapChanged(slots)`, `orderChanged()`, `checksChanged()`
 
 ---
 
@@ -115,6 +115,7 @@ goong2001-jpg/homewithreed 저장소의 subtech-inventory(써브텍 재고앱) �
 - **내보내기** (v37, `Index.html` 맨 아래 스크립트): 🧮 총수량 탭 `📤 내보내기`. 엑셀은 화면에서 직접 만듦(`xRows` → `xlsxBuild`, 라이브러리 없음), 위치도 그림은 `xPng`(canvas). `폰에 저장` = 브라우저 다운로드, `보낼 링크 만들기` = 서버 `exportSave`가 드라이브 폴더 "써브텍 재고 - 내보내기"에 올리고 링크 공개(보기). **새 권한(스코프)을 쓰는 서비스(UrlFetchApp 등)는 추가 금지** — 웹앱이 재승인 전까지 멈춤.
 - ⚠️ **`Index.html` 안에 `<?` 를 글자로 쓰지 말 것** (JS 문자열 안이라도). Apps Script 가 `<? ?>` 를 서버 코드로 실행해 **앱 전체가 SyntaxError 로 안 열림** (v37~v38 사고, v39 수정). 필요하면 `'<'+'?xml'` 처럼 쪼개기. `dev/server-test.js` 가 검사함. 로컬 테스트(mock-page)는 템플릿을 안 거치므로 이 오류를 못 잡음.
 - **출고는 그 위치에 있는 만큼만** (v43): 입출고 화면은 물건이 있는 위치를 기본으로 고르고, 부족하면 저장을 막음(서버 `save`도 거절). 예전엔 기본 위치(첫 항목 `A동1층`)로 출고돼 **마이너스 재고 = "시트에 연결 안 된 재고"**가 생겼음(2026-11-11 H200WF −491). 마이너스 재고는 위치도 `이동`으로 그 품목이 실제 있는 칸에 옮기면 정리됨(`doMove`가 반대 방향 이동으로 바꿔 보냄). v45부터는 **`0으로 정리`** 버튼(`zeroStock` → `locSetQty` qty 0, '조정' 줄)도 있음 — 마이너스 재고(어느 칸이든)와 칸 미지정·연결 안 된 재고 줄에 표시.
+- **📋 실사 · 칸별 최종 수정일** (v54): 서버 `locChecks_()`가 거래로그에서 위치마다 마지막 입고·출고·이동·조정 또는 `기록`+메모 `실사 확인…` 줄을 찾아 `bootstrap_().checks = {위치:{t(ms),by,ty}}`로 보냄('전체 수량 초기화' 줄은 제외). 화면 `CHK`(= Index `DATA.checks` 같은 객체, 폰 저장본에도 들어감). 칸 날짜 = 셀 게(📌지정·재고) 있는 층 중 가장 오래된 것(`cellChk`). 지도 칸 오른쪽 위 배지 `ckBadge`: ✓날짜(30일 안, 초록) / ⏰날짜(30일 넘음, 노랑) / 미입력(📌지정만 있고 기록 없음, 빨강) — 배치 보기는 점. 칸 창 맨 위 `ckBoxHTML` "🗓 최종 수정 날짜 · 종류 · 담당자" + `✓ 지금 맞아요`. 툴바 `📋 실사 N`(`bChk`, N = 30일 넘음+미입력 칸) → `openChkList`(진행 막대·목록, 지금 시트부터 칸 순서) → `▶ 실사 시작` = `RUN` 모드 `openRunCell`: `✓ 수량 맞아요 → 다음 칸`(`checkCell` → 서버 `locCheck` = 품목·위치마다 `기록` 줄, 증감 0, 총개수=지금 수량, 메모 `실사 확인 N개`) / 숫자 다르면 고치고 `💾 저장 → 다음 칸`(조정 저장 + 나머지 품목만 실사 확인) / 건너뛰기 / 이전. 패널을 닫으면 실사 멈춤(확인한 칸은 남음). 입고·출고 등으로 숫자가 바뀌면 `upsertItem`이 그 위치 날짜를 바로 오늘로. `CK_DUE`=30일.
 - **이름이 다를 때 고르기 · 학습** (v53): `bulkMatch`가 줄임말(`subseq`: 디무1난 → 디지털무소음1난방)과 `(구)`·`(신)` 무시(`BNOISE`), 괄호 안 낱말도 토큰(4K(STF7S) → STF7S(4K)). 확실하지 않으면 줄이 **바로 고르기 상태(`__find`)**: 후보 버튼 + 검색(줄임말 검색 포함) + `＋ 없는 품목이에요 — 새로 등록`. 저장하면 `S.alias[문자 속 이름] = 품목ID` → 다음엔 `📚 기억한 이름으로 맞췄어요`. 패널 아래 `📚 기억한 이름 보기`(`aliasList`)에서 ✕ 잊기. 툴바 `✏️ 수량 입력`(QM) 버튼은 숨김(사용자 요청 — 칸 창 수량 입력은 그대로).
 - **📥 입고 붙여넣기 — 칸 추천·나누기** (v52): 툴바 `bPasteIn` → `openBulk('')`(칸 없이 시작; 칸 창의 `📋 붙여넣기 일괄 입고`도 같은 화면, 그 칸이 기본). 줄마다 `📍 어디에 넣을까요?` = `suggestLocs`(📌지정·비어 있음 → 📌지정 → 재고 있는 칸 → `similarItems` 비슷한 품목 칸) 1순위에 전부, `＋ 칸 나누기`·`⚖️ 📌지정 n칸에 똑같이`(1박스 개수 알면 박스 단위)·`➗ 똑같이`·`🗺 지도에서 고르기`(`BPICK` 상태 → `tap`이 `bulkPick`, 빈 공간 칸은 저장 때 보관칸으로, 여러 층 칸은 층 고르기). 칸별 합 ≠ 수량이면 저장 막음. 서버 `locBulkIn`은 줄마다 `loc`(없으면 p.loc). 새 품목 분류 힌트: 이름에 케이스·커버·상판·하판·중판 → 케이스.
 - **발주 글 · 재고 보고** (v51): 발주처 묶음마다 `✏️ 양식`(받는 분·첫 문장) + **보낼 글 미리보기**(`supMsg`) + `📋 복사` + `📦 보냈어요`(묶음 전부 발주완료, `ohist` 기록, 수량 비움). 줄 = `sendLine`: 발주 이름(없으면 품명) + `(메모)` + 수량 `N박스/개` / 비면 `현재고 N개`(복사 순간 재고) 또는 이름만. 우리 분류·재고 표시는 안 붙임. 발주완료였던 품목이 입고되면(`arrived`) 발주 메모·수량도 정리. **📋 재고 카톡 복사**: 품목 창·검색 카드 `📋 재고` → `stockReport` = `품명(분류) 지금 N개 있습니다` + 동별 `· A동 2자리 1,500개`(동 = 시트 이름의 `…동`, `bldOf`; 칸 수 = 재고 있는 칸).
@@ -215,4 +216,4 @@ node subtech-inventory/dev/mock-page.js && node subtech-inventory/dev/smoke.js  
 - 시트 색을 사용자가 직접 고르기 (지금은 시트 순서대로 자동 색).
 - **보기 전용 주소**(`?view=1`) — 다른 사람에게 위치만 보여주기 (논의만 함).
 - 앱 접근을 구글 로그인으로 제한 (지금은 주소만 알면 누구나 수정 가능 — 사용자에게 안내함).
-- 사용자가 실사(칸별 수량 입력) 진행 중: 🧮 총수량 탭 "미입력 있음"으로 남은 칸 확인.
+- 사용자가 실사(칸별 수량 입력) 진행 중: 🧮 총수량 탭 "미입력 있음" 또는 위치도 `📋 실사`(v54)로 남은 칸 확인. 2026-12-17 실데이터 기준 셀 칸 146 중 83칸이 실사 대상(미입력 69).

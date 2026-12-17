@@ -170,6 +170,37 @@ const ok = (cond, msg) => { console.log((cond ? '  ✓ ' : '  ✗ ') + msg); if 
   ok(c.length === 2 && c[1].exp.mime === 'image/png' && c[1].exp.len > 1000, '위치도 그림(PNG) 링크');
   await pg.evaluate(() => closeExport());
 
+  console.log('📋 실사 · 마지막 확인일 (v54)');
+  await pg.goto(url); await pg.evaluate(() => localStorage.clear()); await pg.goto(url); await pg.waitForTimeout(800);
+  const cls = k => pg.locator('#locApp .cell[data-k="' + k + '"]').first();
+  ok(/ck-old/.test(await cls('0,0').getAttribute('class')) && (await cls('0,0').locator('.ckb').innerText()).includes('⏰'), '40일 전 확인한 칸: ⏰ 날짜 (오래됨)');
+  ok(/ck-ok/.test(await cls('0,1').getAttribute('class')) && (await cls('0,1').locator('.ckb').innerText()).includes('✓'), '3일 전 확인한 칸: ✓ 날짜');
+  ok((await cls('1,0').locator('.ckb').innerText()) === '미입력', '수량 기록 없는 칸: 미입력');
+  ok((await L('bChk').innerText()).includes('3'), '툴바 📋 실사 3 (세야 할 칸 수)');
+  await L('bChk').tap(); await pg.waitForTimeout(200);
+  ok(await pg.locator('#locApp .ckl .ckrow').count() === 3, '실사 목록 3칸');
+  await pg.locator('#locApp .ckl [data-ck="go"]').tap(); await pg.waitForTimeout(250);
+  ok((await pg.locator('#locApp .runbar').innerText()).includes('1 / 3'), '실사 시작 → 1/3 칸 창');
+  await pg.locator('#locApp [data-ckok]').tap(); await pg.waitForTimeout(300);
+  let ck = (await calls()).filter(x => x.check);
+  ok(ck.length === 1 && ck[0].check.rows.length >= 1 && ck[0].check.rows[0].loc === '1층 A1', '✓ 맞아요 → 서버에 확인 기록 (locCheck)');
+  ok((await pg.locator('#locApp .runbar').innerText()).includes('2 / 3'), '다음 칸 2/3으로');
+  await pg.locator('#locApp [data-rskip]').tap(); await pg.waitForTimeout(250);
+  ok((await pg.locator('#locApp .runbar').innerText()).includes('3 / 3'), '건너뛰기 → 3/3');
+  const n0 = (await calls()).filter(x => x.setQty).length;
+  await pg.locator('#locApp .qitem[data-qi="0"] [data-qb="0"]').fill('1'); await pg.locator('#locApp .qitem[data-qi="0"] [data-ql]').fill('5');
+  await pg.locator('#locApp [data-qsave="1"]').tap(); await pg.waitForTimeout(400);
+  ok((await calls()).filter(x => x.setQty).length === n0 + 1, '숫자가 다르면 고쳐서 저장 (조정)');
+  ok(await pg.locator('#locApp .panel').isHidden() && (await pg.locator('#locApp [data-el="toast"]').innerText()).includes('실사 끝'), '마지막 칸 → 실사 끝');
+  ok(/ck-ok/.test(await cls('0,0').getAttribute('class')) && /ck-ok/.test(await cls('1,1').getAttribute('class')) && /ck-none/.test(await cls('1,0').getAttribute('class')), '확인한 칸은 ✓, 건너뛴 칸은 그대로');
+  ok((await L('bChk').innerText()).includes('1'), '툴바 숫자 줄어듦 (1)');
+  await cls('0,1').tap(); await pg.waitForTimeout(200);
+  ok(await pg.locator('#locApp .panel .ckbox.ok').count() === 1 && (await pg.locator('#locApp .panel .ckbox').innerText()).includes('최종 수정'), '칸 창 맨 위에 최종 수정일');
+  const c0 = (await calls()).filter(x => x.check).length;
+  await pg.locator('#locApp .panel [data-ckone]').tap(); await pg.waitForTimeout(300);
+  ok((await calls()).filter(x => x.check).length === c0 + 1, '칸 창 ✓ 지금 맞아요 → 확인 기록');
+  await pg.locator('#locApp .panel [data-a="close"]').first().tap();
+
   ok(errs.length === 0, '페이지 오류 없음 ' + (errs.length ? JSON.stringify(errs) : ''));
   await b.close();
   console.log(fail ? `\n실패 ${fail}개` : '\n모두 통과');

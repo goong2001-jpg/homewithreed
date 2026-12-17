@@ -6,7 +6,7 @@
  * - 메모(업체 사양), 조립 가능 수량(BOM), 월별 입출고 리포트 포함.
  */
 
-var APP_VERSION = 'v53'; // 업데이트 확인용 버전 (Index.html의 HTML_VERSION과 짝)
+var APP_VERSION = 'v54'; // 업데이트 확인용 버전 (Index.html의 HTML_VERSION과 짝)
 
 var OLD_SHEET_ID = '1yju8vEskIH0_SJvqhoe4-OGLD3SVm4T-wfiimOOY6VE';
 var OLD_TAB_NAME = '전체(수정중)';
@@ -293,7 +293,9 @@ function bootstrap_(withLocMap) {
   var appUrl = '';
   try { appUrl = ScriptApp.getService().getUrl() || ''; } catch (e) {}
   var locMap = withLocMap && (typeof locSlotsForApp_ === 'function') ? locSlotsForApp_() : null; // Location.gs (appBoot는 화면에서 계산)
-  return { items: items, staff: staff, locations: locs, layout: layout, version: APP_VERSION, appUrl: appUrl, locMap: locMap };
+  var checks = {};
+  try { if (typeof locChecks_ === 'function') checks = locChecks_(); } catch (e) {} // 📋 칸별 최종 수정일 (v54) — 실패해도 앱은 열림
+  return { items: items, staff: staff, locations: locs, layout: layout, version: APP_VERSION, appUrl: appUrl, locMap: locMap, checks: checks };
 }
 function computeStock_() {
   var log = SpreadsheetApp.getActive().getSheetByName(TAB_LOG), map = {};

@@ -19,6 +19,7 @@ const sample = {
     '0,0': { type: 'slot', label: '1자리', layers: [{ t: '', p: [{ id: 'SV7||기판', name: 'SV7' }] }], rs: 1, cs: 1, kind: '파렛트' },
     '0,1': { type: 'slot', label: '2자리', layers: [{ t: '', p: [{ id: 'SV7||기판', name: 'SV7' }] }], rs: 1, cs: 1 },
     '1,0': { type: 'slot', label: '', layers: [{ t: '', p: [{ id: 'X1||완포', name: 'X1' }] }, { t: '메모', p: [{ id: 'SV7||완포', name: 'SV7' }] }], rs: 1, cs: 1 } } }], cur: 0 }),
+  checks: { '1층 A1': { t: Date.now() - 40 * 864e5, by: '홍길동' }, '1층 A2': { t: Date.now() - 3 * 864e5, by: '김철수' } },
   items: [
     { id: 'SV7||기판', name: 'SV7', cat: '기판', unit: 100, safe: 0, total: 50, boxes: 0, locs: { '1층 B2': 50 } },
     { id: 'SV7||완포', name: 'SV7', cat: '완포', unit: 0, safe: 0, total: 0, boxes: 0, locs: {} },
@@ -35,7 +36,7 @@ const mock = `<script>
 var DATA=${JSON.stringify(data)};
 var ITEMS=DATA.items, MAP=localStorage.getItem('mockMap')||DATA.map, SV=+(localStorage.getItem('mockSV')||DATA.ver||1);
 window.CALLS=[];
-function boot(){return {items:ITEMS,staff:['홍길동','김철수'],locations:[],layout:[],version:'${VER}',appUrl:'',loc:{version:SV,data:MAP}}}
+function boot(){return {items:ITEMS,staff:['홍길동','김철수'],locations:[],layout:[],version:'${VER}',appUrl:'',checks:JSON.parse(JSON.stringify(DATA.checks||{})),loc:{version:SV,data:MAP}}}
 var DELAY=+(localStorage.getItem('mockDelay')||20);
 function item(id){return ITEMS.filter(function(x){return x.id===id})[0]}
 function sumLocs(it){it.total=Object.keys(it.locs).reduce(function(a,k){return a+it.locs[k]},0)}
@@ -56,6 +57,7 @@ var F={
  undoTransaction:function(row,k){CALLS.push({undo:[row,k]});var it=item('SV7||기판');return {ok:true,id:it.id,total:it.total,locs:it.locs,rows:1}},
  exportSave:function(p){CALLS.push({exp:{name:p.name,mime:p.mime,len:p.data.length}});return {ok:true,name:p.name,url:'https://drive.google.com/file/d/TEST/view'}},
  getRecentLog:function(){return []}, getMonthlyReport:function(){return []},
+ locCheck:function(p){CALLS.push({check:p});if(!p.rows||!p.rows.length)throw new Error('확인할 품목이 없어요.');var locs=[];p.rows.forEach(function(r){if(locs.indexOf(r.loc)<0)locs.push(r.loc)});return {ok:true,t:Date.now(),by:p.staff||'',locs:locs,rows:p.rows.length}},
  locSetUnit:function(p){CALLS.push({setUnit:p});var it=item(p.id);if(it&&!(it.unit>0)){it.unit=p.unit;return {ok:true,unit:p.unit}}return {ok:false}},
  locBulkIn:function(p){CALLS.push({bulkIn:p});var out=[],cr=0;p.rows.forEach(function(r){var it=r.id?item(r.id):item(r.newItem.name+'||'+(r.newItem.cat||''));if(!it){it={id:r.newItem.name+'||'+(r.newItem.cat||''),name:r.newItem.name,cat:r.newItem.cat||'',unit:r.per||0,safe:0,total:0,boxes:0,locs:{}};ITEMS.push(it);cr++}var L=r.loc||p.loc;it.locs[L]=(it.locs[L]||0)+r.qty;sumLocs(it);if(out.indexOf(it)<0)out.push(it)});return {created:cr,items:out}},
  resetAllStock:function(p){if(p.confirm!=='초기화')throw new Error('확인 문구');ITEMS.forEach(function(it){Object.keys(it.locs).forEach(function(k){it.locs[k]=0});it.total=0});return {ok:true,rows:ITEMS.length}}};

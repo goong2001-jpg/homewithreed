@@ -481,3 +481,51 @@ function locBulkIn(p) {
     lock.releaseLock();
   }
 }
+
+/* ---------- 📋 실사 · 칸별 최종 수정일 (v54) ----------
+   '최종 수정' = 그 위치의 숫자가 마지막으로 바뀌거나 확인된 때. 거래로그에서 찾음 (새 시트·열 없음):
+   - 구분 입고·출고·이동·조정 (단, '전체 수량 초기화' 줄은 제외)
+   - 구분 '기록' + 메모 '실사 확인…' (실사 모드에서 "✓ 맞아요" — 수량은 그대로, 증감 0)
+   → {위치: {t: 시각(ms), by: 담당자, ty: 입고|출고|이동|조정|실사}} */
+const CHECK_MEMO = '실사 확인';
+function locChecks_() {
+  const log = SpreadsheetApp.getActive().getSheetByName(TAB_LOG), out = {};
+  if (!log || log.getLastRow() < 2) return out;
+  log.getRange(2, 1, log.getLastRow() - 1, 12).getValues().forEach(r => {
+    const type = String(r[5] || ''), memo = String(r[11] || ''), loc = String(r[4] || '').trim();
+    if (!loc || !r[0]) return;
+    let ty = '';
+    if (type === '기록') { if (memo.indexOf(CHECK_MEMO) === 0) ty = '실사'; }
+    else if (/^(입고|출고|이동|조정)$/.test(type) && memo.indexOf('전체 수량 초기화') !== 0) ty = type;
+    if (!ty) return;
+    const t = new Date(r[0]).getTime();
+    if (!(t > 0)) return;
+    if (!out[loc] || out[loc].t <= t) out[loc] = { t: t, by: String(r[10] || ''), ty: ty };
+  });
+  return out;
+}
+/** 실사 "✓ 맞아요": rows=[{id, loc}] → 품목·위치마다 '기록' 줄(증감 0, 총개수=지금 수량, 메모 '실사 확인 N개').
+ *  재고는 바뀌지 않고, 그 위치의 최종 수정일만 오늘이 됨. 반환 {t, by, ty, locs} */
+function locCheck(p) {
+  p = p || {};
+  const rows = (p.rows || []).map(r => ({ id: String(r.id || ''), loc: String(r.loc || '').trim() })).filter(r => r.id && r.loc);
+  if (!rows.length) throw new Error('확인할 품목이 없어요.');
+  const lock = LockService.getScriptLock();
+  lock.waitLock(15000);
+  try {
+    const info = locMasterInfo_(), st = computeStock_(), now = new Date(), staff = String(p.staff || ''), out = [], locs = [], seen = {};
+    rows.forEach(r => {
+      const key = r.id + '|' + r.loc;
+      if (seen[key]) return; seen[key] = 1;
+      const it = info[r.id] || { id: r.id, name: r.id.split('||')[0], cat: r.id.split('||')[1] || '' };
+      const q = Number(((st[r.id] || {}).locs || {})[r.loc]) || 0;
+      out.push([now, it.id, it.name, it.cat, r.loc, '기록', '', '', q, 0, staff, CHECK_MEMO + ' ' + q + '개', '']);
+      if (locs.indexOf(r.loc) < 0) locs.push(r.loc);
+    });
+    const log = SpreadsheetApp.getActive().getSheetByName(TAB_LOG);
+    log.getRange(log.getLastRow() + 1, 1, out.length, 13).setValues(out);
+    return { ok: true, t: now.getTime(), by: staff, ty: '실사', locs: locs, rows: out.length };
+  } finally {
+    lock.releaseLock();
+  }
+}

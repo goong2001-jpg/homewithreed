@@ -445,6 +445,44 @@
 #locApp .tools button.pbtn b{display:inline-block;min-width:20px;margin-left:4px;padding:0 6px;border-radius:10px;background:#fff;color:#0F766E;font-size:12.5px}
 #locApp .pmark{color:#0F766E;font-weight:700;font-size:12px;margin-left:4px}
 #locApp .it.po::after{content:'생산필요';display:inline-block;white-space:nowrap;line-height:1.3;margin-left:4px;padding:0 4px;border-radius:3px;background:#0F766E;color:#fff;font-size:.72em;font-weight:700;vertical-align:1px}
+/* 📋 실사 · 마지막 확인일 (v54) */
+#locApp .tools button.cbtn{border-color:#1D4ED8;background:#1D4ED8;color:#fff;font-weight:700}
+#locApp .tools button.cbtn b{display:inline-block;min-width:20px;margin-left:4px;padding:0 6px;border-radius:10px;background:#fff;color:#1D4ED8;font-size:12.5px}
+#locApp .cell .ckb{position:absolute;top:2px;right:3px;z-index:1;font-size:12px;line-height:1.35;padding:0 4px;border-radius:4px;font-weight:700;font-style:normal;font-variant-numeric:tabular-nums;white-space:nowrap;pointer-events:none}
+#locApp .ckb.ok{color:#166534;background:#DCFCE7}
+#locApp .ckb.old{color:#92400E;background:#FDE68A}
+#locApp .ckb.none{color:#fff;background:#DC2626}
+#locApp .grid.v-map .cell.ck-old::after,#locApp .grid.v-map .cell.ck-none::after{content:'';position:absolute;top:2px;right:2px;width:9px;height:9px;border-radius:50%;background:#F59E0B;box-shadow:0 0 0 1.5px #fff}
+#locApp .grid.v-map .cell.ck-none::after{background:#DC2626}
+#locApp .ckbox{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin:0 0 10px;padding:8px 10px;border-radius:8px;border:1.5px solid #86EFAC;background:#F0FDF4;color:#14532D}
+#locApp .ckbox.old{border-color:#F59E0B;background:#FFFBEB;color:#78350F}
+#locApp .ckbox.none{border-color:#FCA5A5;background:#FEF2F2;color:#7F1D1D}
+#locApp .ckbox .ckt{flex:1;min-width:150px;font-size:14px}
+#locApp .ckbox .ckt small{font-size:12.5px;opacity:.85}
+#locApp .ckbox button{min-height:44px;padding:0 12px;border:1.5px solid #15803D;border-radius:6px;background:#15803D;color:#fff;font-weight:700;font-size:14px}
+#locApp .ckl .ckprog{margin:0 0 10px}
+#locApp .ckl .ckprog .bar{height:10px;border-radius:5px;background:var(--line);overflow:hidden}
+#locApp .ckl .ckprog .bar i{display:block;height:100%;background:#15803D}
+#locApp .ckl .ckprog p{margin:6px 0 0;font-size:14px}
+#locApp .ckl .ckgo,#locApp .ckok{display:block;width:100%;min-height:52px;margin:4px 0 6px;border:0;border-radius:8px;background:#1D4ED8;color:#fff;font-size:16px;font-weight:800}
+#locApp .ckl .ckgo small{display:block;font-size:12.5px;font-weight:500;opacity:.9}
+#locApp .ckok{background:#15803D}
+#locApp .ckl h4{margin:14px 0 6px;font-size:14px}
+#locApp .ckl h4 small{margin-left:6px;color:var(--sub);font-weight:400}
+#locApp .ckrow{display:flex;align-items:center;gap:8px;width:100%;min-height:46px;margin:0 0 4px;padding:4px 10px;border:1.5px solid var(--line);border-radius:6px;background:var(--slot);color:var(--ink);text-align:left;font-size:14px}
+#locApp .ckrow b{flex:0 0 46px;font-variant-numeric:tabular-nums}
+#locApp .ckrow span{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#locApp .ckrow span small{color:var(--sub)}
+#locApp .ckrow em{flex:0 0 auto;font-style:normal;font-size:12.5px;font-weight:700;padding:1px 6px;border-radius:4px;color:#92400E;background:#FDE68A}
+#locApp .ckrow em.none{color:#fff;background:#DC2626}
+#locApp .runbar{display:flex;align-items:baseline;gap:8px;flex-wrap:wrap;margin:0 0 6px;padding:8px 10px;border-radius:8px;background:#EFF6FF;color:#1E3A8A;font-size:14px}
+#locApp .runbar b{font-size:16px}
+#locApp .rnav{display:flex;gap:6px;margin:0 0 4px}
+#locApp .rnav button{flex:1;min-height:44px;border:1.5px solid var(--line);border-radius:6px;background:transparent;color:var(--ink);font-weight:700}
+:root[data-theme="dark"] #locApp .ckbox{background:#14281C;color:#BBF7D0;border-color:#166534}
+:root[data-theme="dark"] #locApp .ckbox.old{background:#2E2410;color:#FDE68A;border-color:#B45309}
+:root[data-theme="dark"] #locApp .ckbox.none{background:#2E1414;color:#FECACA;border-color:#B91C1C}
+:root[data-theme="dark"] #locApp .runbar{background:#172554;color:#BFDBFE}
 /* 📝 발주 메모 (v49) */
 #locApp .omemo{display:flex;align-items:center;gap:6px;margin:4px 0 6px}
 #locApp .omemo input{flex:1;min-width:0;min-height:44px;padding:6px 10px;border:1.5px dashed var(--line);border-radius:6px;background:var(--slot);color:var(--ink);font-size:15px}
@@ -504,6 +542,7 @@
     <div class="tools">
       <button data-el="bOut" class="xbtn">🚫 재고X</button>
       <button data-el="bProd" class="pbtn">🔧 생산필요</button>
+      <button data-el="bChk" class="cbtn">📋 실사</button>
       <button data-el="bPasteIn" class="inbtn">📥 입고 붙여넣기</button>
       <button data-el="bQty" class="qbtn" hidden>✏️ 수량 입력</button>
       <button data-el="bMore" aria-expanded="false">⚙️ 편집 ▾</button>
@@ -613,9 +652,88 @@ function bindP(root,after){root.querySelectorAll('[data-pp]').forEach(b=>b.oncli
   toast(on?'생산필요로 표시했어요 (입고하면 자동으로 풀려요)':'생산필요 해제했어요');after&&after()}})}
 /** 입고됐을 때: 재고X·생산필요 자동 해제 → 알림 꼬리말 */
 function arrived(id){if(STALE)return '';let t='';if(isOut(id)){const wasOrd=isOrd(id);setOut(id,false);t+=' · 재고X 해제';if(wasOrd){if(memoOf(id)){setMemo(id,'');t+=' · 발주 메모 정리'}setKV('oqty',id,'')}}if(isProd(id)){setProd(id,false);t+=' · 생산필요 해제'}return t}
+/* ---------- 📋 실사 · 칸별 최종 수정일 (v54) ----------
+   CHK = {위치 이름: {t: 시각(ms), by: 담당자, ty: 입고|출고|이동|조정|실사}} — 서버가 거래로그에서 계산(locChecks_).
+   숫자가 바뀌거나(입고·출고·이동·조정) 실사에서 "✓ 맞아요"를 누르면 그 날이 됨.
+   칸 하나에 층이 여럿이면 셀 게 있는 층 중 가장 오래된 날짜가 그 칸의 날짜. 30일(CK_DUE) 넘게 손 안 댄 칸 = 실사할 칸. */
+let CHK={},RUN=null;const CK_DUE=30,CK_DAY=864e5;
+const ckDays=t=>Math.max(0,Math.floor((Date.now()-t)/CK_DAY));
+const ckMd=t=>{const d=new Date(t);return (d.getMonth()+1)+'/'+d.getDate()};
+const ckAgo=t=>{const n=ckDays(t);return n===0?'오늘':n===1?'어제':n+'일 전'};
+/** 칸 확인 정보 {t, by} (t=0이면 센 기록 없음) / 셀 게(📌지정·재고) 없는 칸은 null */
+function cellChk(s,r,c){const x=get(s,r,c);if(x.type!=='slot')return null;let need=false,t=Infinity,by='';
+  let ty='';qtyRows(s,r,c).forEach(l=>{if(!l.rows.length)return;need=true;const k=CHK[l.k],tt=k&&k.t>0?k.t:0;if(tt<t){t=tt;by=k?k.by||'':'';ty=k?k.ty||'':''}});
+  return need?{t:t===Infinity?0:t,by,ty}:null}
+const ckState=ck=>!ck?'':!ck.t?'none':ckDays(ck.t)>=CK_DUE?'old':'ok';
+function ckBadge(ck){const st=ckState(ck);if(!st)return '';
+  return st==='none'?'<span class="ckb none">미입력</span>':`<span class="ckb ${st}">${st==='old'?'⏰':'✓'}${ckMd(ck.t)}</span>`}
+const staffNow=P=>{const ss=P&&P.querySelector('[data-f="qstaff"]');return ss?ss.value:lastStaff()};
+/** 칸 창 맨 위: 최종 수정일 + "✓ 지금 맞아요" */
+function ckBoxHTML(s,r,c){const ck=cellChk(s,r,c),st=ckState(ck);if(!st)return '';
+  return `<div class="ckbox ${st}"><span class="ckt">🗓 최종 수정 ${st==='none'?'<b>없음</b> <small>수량 미입력</small>':`<b>${ckMd(ck.t)}</b> <small>${ckAgo(ck.t)}${ck.ty?' · '+esc(ck.ty):''}${ck.by?' · '+esc(ck.by):''}</small>`}</span>
+    <button data-ckone="1">✓ 지금 맞아요</button></div>`}
+function bindCkOne(P,s,r,c,after){const b=P.querySelector('[data-ckone]');if(!b)return;
+  b.onclick=()=>{if(P.querySelector('.qitem.chg')&&!confirm('고친 숫자가 아직 저장 안 됐어요.\n고친 건 버리고, 지금 앱 숫자가 맞다고 확인할까요?'))return;
+    b.disabled=true;b.textContent='확인 중…';checkCell(s,r,c,[],staffNow(P),()=>{toast(`${code(r,c)} 확인했어요 ✓`);after&&after()},()=>{b.disabled=false;b.textContent='✓ 지금 맞아요'})}}
+/** 최종 수정일 기록 (화면) + 폰 저장본에도 남기기 */
+function markChecked(keys,t,by,ty){(keys||[]).forEach(k=>{if(k)CHK[k]={t,by:by||'',ty:ty||''}});if(host()&&host().checksChanged)host().checksChanged()}
+/** 칸 전체 "수량 맞음" — 방금 '조정'으로 저장한 줄(skip)은 빼고 나머지 품목만 서버에 '실사 확인' 기록 */
+function checkCell(s,r,c,skip,staff,done,fail){
+  const ls=qtyRows(s,r,c).filter(l=>l.rows.length),keys=ls.map(l=>l.k),sk={};(skip||[]).forEach(w=>sk[w.id+'|'+w.loc]=1);
+  const rows=[];ls.forEach(l=>l.rows.forEach(w=>{if(!sk[w.id+'|'+l.k])rows.push({id:w.id,loc:l.k})}));
+  try{if(staff)localStorage.setItem('subtek-staff',staff)}catch(e){}
+  const ok=(t,by)=>{markChecked(keys,t,by,'실사');renderGrid();renderOutBtn();done&&done()};
+  if(!rows.length){ok(Date.now(),staff);return}
+  GAS.withSuccessHandler(res=>ok(res.t||Date.now(),res.by||staff)).withFailureHandler(e=>{toast((e&&e.message)||'확인을 저장하지 못했어요');fail&&fail()}).locCheck({rows,staff})}
+/** 셀 칸 전부 (지금 시트부터, 칸 순서대로 — 돌아다니기 좋게) */
+function ckCells(){const out=[],n=S.sheets.length;
+  for(let o=0;o<n;o++){const si=(S.cur+o)%n,s=S.sheets[si],cov=covered(s);
+    for(let r=0;r<s.rows;r++)for(let c=0;c<s.cols;c++){if(cov[K(r,c)])continue;const ck=cellChk(s,r,c);if(ck)out.push({si,r,c,ck,st:ckState(ck)})}}
+  return out}
+const dueCells=()=>S?ckCells().filter(w=>w.st!=='ok'):[];
+function cellBrief(s,r,c){const its=[];qtyRows(s,r,c).forEach(l=>l.rows.forEach(w=>its.push(w)));its.sort((a,b)=>b.qty-a.qty);
+  return its.length?esc(its[0].name)+(its[0].cat?`<small>(${esc(its[0].cat)})</small>`:'')+(its.length>1?` 외 ${its.length-1}`:''):''}
+/** 📋 실사 목록: 세야 할 칸(미확인·30일 지남) + 시작 버튼 */
+function openChkList(){if(!stockLoaded){toast('재고를 불러오는 중이에요. 잠시 후 다시 눌러주세요');return}
+  const P=E('panelBody');P.dataset.kind='chk';P.dataset.run='';RUN=null;
+  const all=ckCells(),due=all.filter(w=>w.st!=='ok'),okN=all.length-due.length,none=due.filter(w=>w.st==='none').length,t0=new Date().setHours(0,0,0,0),today=all.filter(w=>w.ck.t>=t0).length;
+  const pct=all.length?Math.round(okN/all.length*100):0;let gi=-1;
+  P.innerHTML=`<div class="ckl"><div class="ph"><h2>📋 실사<small>${CK_DUE}일 넘게 손 안 댄 칸</small></h2><button class="x" data-a="close">닫기</button></div>
+    <div class="ckprog"><div class="bar"><i style="width:${pct}%"></i></div><p>전체 <b>${all.length}</b>칸 중 <b>${okN}</b>칸이 ${CK_DUE}일 안에 수정·확인됨 · 오늘 <b>${today}</b>칸</p></div>
+    ${due.length?`<button class="ckgo" data-ck="go">▶ 실사 시작 <small>${esc(S.sheets[due[0].si].name)} ${code(due[0].r,due[0].c)}부터 · 세야 할 칸 ${due.length}${none?` (수량 미입력 ${none})`:''}</small></button>
+    <p class="note">칸마다 실제 수량을 보고 <b>✓ 맞아요</b> 한 번. 다르면 센 대로 고치고 <b>💾 저장</b>. 중간에 닫아도 확인한 칸은 남고, 다시 누르면 남은 칸부터 해요.</p>`
+    :'<p class="none">🎉 모든 칸이 최근 '+CK_DUE+'일 안에 수정·확인됐어요.</p>'}
+    ${due.map((w,i)=>{const s=S.sheets[w.si];const h=w.si!==gi?`<h4>${esc(s.name)}<small>${due.filter(z=>z.si===w.si).length}칸</small></h4>`:'';gi=w.si;
+      return h+`<button class="ckrow" data-cki="${i}"><b>${code(w.r,w.c)}</b><span>${cellBrief(s,w.r,w.c)}</span><em class="${w.st}">${w.st==='none'?'미입력':ckAgo(w.ck.t)}</em></button>`}).join('')}</div>`;
+  P.querySelector('[data-a="close"]').onclick=closePanel;
+  const go=i=>{RUN={list:due.map(w=>({si:w.si,r:w.r,c:w.c})),i:0,done:0};runGo(i)};
+  const gb=P.querySelector('[data-ck="go"]');if(gb)gb.onclick=()=>go(0);
+  P.querySelectorAll('[data-cki]').forEach(b=>b.onclick=()=>go(+b.dataset.cki));
+  openPanel()}
+/** 실사 i번째 칸으로 (counted=1이면 방금 칸 확인 완료) */
+function runGo(i,counted){if(!RUN)return;if(counted)RUN.done++;
+  if(i>=RUN.list.length){const n=RUN.done;RUN=null;closePanel();renderOutBtn();toast(`📋 실사 끝! ${n}칸 확인했어요`);return}
+  RUN.i=i;const w=RUN.list[i];flashCell(w.si,w.r,w.c);cur={r:w.r,c:w.c};openRunCell()}
+function openRunCell(){const s=sh(),{r,c}=cur,x=get(s,r,c),P=E('panelBody'),ck=cellChk(s,r,c);P.dataset.kind='cell';P.dataset.run='1';
+  P.innerHTML=`<div class="ph"><h2>${shTag()}${code(r,c)}${x.label?` <small>${esc(x.label)}</small>`:''}</h2><button class="x" data-a="close">그만</button></div>
+  <div class="runbar"><b>📋 실사 ${RUN.i+1} / ${RUN.list.length}</b><span>${ck&&ck.t?`최종 수정 ${ckMd(ck.t)} (${ckAgo(ck.t)}${ck.ty?' · '+esc(ck.ty):''})`:'수량 미입력 — 세어서 넣어주세요'}</span></div>
+  <button class="ckok" data-ckok="1">✓ 수량 맞아요 → 다음 칸</button>
+  <div class="rnav"><button data-rskip="1">건너뛰기 →</button>${RUN.i>0?'<button data-rprev="1">← 이전 칸</button>':''}</div>
+  <p class="note" style="margin:4px 0 8px">다르면 아래에 센 대로 적고 <b>💾 저장 → 다음 칸</b></p>
+  ${qtyHTML(s,r,c,true)}`;
+  P.querySelector('[data-a="close"]').onclick=()=>{const n=RUN?RUN.done:0;closePanel();toast(`실사를 멈췄어요${n?` (${n}칸 확인)`:''} · 📋 실사를 누르면 남은 칸부터 해요`)};
+  bindQty(P,s,r,c,true);
+  const ok=P.querySelector('[data-ckok]');ok.onclick=()=>{
+    if(P.querySelector('.qitem.chg')){const sv=P.querySelector('[data-qsave="1"]');if(sv&&confirm('고친 숫자가 있어요. 고친 대로 저장하고 다음 칸으로 갈까요?'))sv.click();return}
+    ok.disabled=true;ok.textContent='확인 중…';checkCell(s,r,c,[],staffNow(P),()=>runGo(RUN?RUN.i+1:0,1),()=>{ok.disabled=false;ok.textContent='✓ 수량 맞아요 → 다음 칸'})};
+  P.querySelector('[data-rskip]').onclick=()=>runGo(RUN.i+1);
+  const pv=P.querySelector('[data-rprev]');if(pv)pv.onclick=()=>runGo(RUN.i-1);
+  openPanel()}
+
 function renderOutBtn(){const b=E('bOut');if(!b)return;const ids=Object.keys(ORD()),n=orderIds().length,o=ids.length-ids.filter(isNeed).length;
   b.innerHTML='🚫 재고X'+(n?`<b>${n}</b>`:'')+(o?` <span class="ob">📦${o}</span>`:'');
-  const pb=E('bProd');if(pb){const np=Object.keys(PROD()).length;pb.innerHTML='🔧 생산필요'+(np?`<b>${np}</b>`:'')}}
+  const pb=E('bProd');if(pb){const np=Object.keys(PROD()).length;pb.innerHTML='🔧 생산필요'+(np?`<b>${np}</b>`:'')}
+  const cb=E('bChk');if(cb){const nd=stockLoaded?dueCells().length:0;cb.innerHTML='📋 실사'+(nd?`<b>${nd}</b>`:'')}}
 /** 재고X · 발주완료 버튼 한 쌍 (어디서든 같은 모양) */
 const xBtns=id=>`<span class="xbtns"><button class="xt${isNeed(id)?' on':''}" data-xx="${esc(id)}">${isNeed(id)?'🚫 재고X':'재고X'}</button><button class="ot${isOrd(id)?' on':''}" data-xo="${esc(id)}">${isOrd(id)?'📦 발주완료':'발주완료'}</button></span>`;
 const xTag=id=>(isOrd(id)?'<span class="omark">📦발주완료</span>':isNeed(id)?'<span class="xmark">🚫재고X</span>':'')+(isProd(id)?'<span class="pmark">🔧생산필요</span>':'');
@@ -875,6 +993,7 @@ function renderGrid(){
     d.style.gridRow=`${r+1} / span ${x.rs}`;d.style.gridColumn=`${c+1} / span ${x.cs}`;d.dataset.k=k;
     d.setAttribute('aria-label',code(r,c)+(x.label?' '+x.label:''));
     if(VIEW==='full'){d.innerHTML=cellHTML(x,r,c,s,T);bigStyle(d,x)}else d.innerHTML=cellHTMLView(x,r,c,s);
+    if(x.type==='slot'&&stockLoaded){const ck=cellChk(s,r,c),st=ckState(ck);if(st){d.classList.add('ck-'+st);if(VIEW!=='map')d.insertAdjacentHTML('beforeend',ckBadge(ck))}}
     d.onclick=()=>tap(r,c);g.appendChild(d);
   }
 }
@@ -1337,8 +1456,10 @@ function itemHistory(id){const P=E('panelBody'),box=P.querySelector('[data-ih]')
 function upsertItem(it){
   const x={id:it.id,name:String(it.name),cat:String(it.cat||''),unit:Number(it.unit)||0};
   if(!ITEMMAP[x.id])ITEMS.push(x);else Object.assign(ITEMMAP[x.id],x);ITEMMAP[x.id]=ITEMMAP[x.id]||x;
-  Object.keys(STK).forEach(k=>{STK[k]=STK[k].filter(a=>a.id!==x.id);if(!STK[k].length)delete STK[k]});
+  const was={};Object.keys(STK).forEach(k=>{const a=STK[k].find(z=>z.id===x.id);if(a)was[k]=a.qty;STK[k]=STK[k].filter(a=>a.id!==x.id);if(!STK[k].length)delete STK[k]});
   Object.keys(it.locs||{}).forEach(k=>{const q=Number(it.locs[k])||0;if(q){(STK[k]=STK[k]||[]).push({id:x.id,name:x.name,cat:x.cat,qty:q});STK[k].sort((a,b)=>b.qty-a.qty)}});
+  // 📋 숫자가 바뀐 위치 → 최종 수정일 오늘 (v54)
+  const chg=Object.keys(Object.assign({},was,it.locs||{})).filter(k=>(Number((it.locs||{})[k])||0)!==(was[k]||0));if(chg.length)markChecked(chg,Date.now(),lastStaff(),'수정');
 }
 function lastStaff(){try{return localStorage.getItem('subtek-staff')||''}catch(e){return ''}}
 function confirmMove(){
@@ -1616,17 +1737,18 @@ function openPanel(){E('shade').hidden=false;E('panel').hidden=false}
 /* 가끔 쓰는 편집 버튼(칸 합치기·줄·칸 옮기기·시트 설정·가져오기)은 '⚙️ 편집' 안에 접어 둠. 칸 합치는 중엔 펼친 채로 */
 let moreOpen=false;
 function drawMore(){const open=moreOpen||mergeMode,b=E('bMore');E('tools2').hidden=!open;b.classList.toggle('on',open);b.setAttribute('aria-expanded',open?'true':'false');b.textContent=open?'⚙️ 편집 ▴':'⚙️ 편집 ▾'}
-function closePanel(){E('shade').hidden=true;E('panel').hidden=true;delArm=false}
+function closePanel(){E('shade').hidden=true;E('panel').hidden=true;delArm=false;if(RUN){RUN=null;renderOutBtn()}}
 E('shade').onclick=closePanel;
 
 function openCell(){drawCell();openPanel()}
 function drawCell(){
-  const s=sh(),{r,c}=cur,x=get(s,r,c),P=E('panelBody'),big=x.rs*x.cs>1;P.dataset.kind='cell';
+  const s=sh(),{r,c}=cur,x=get(s,r,c),P=E('panelBody'),big=x.rs*x.cs>1;P.dataset.kind='cell';P.dataset.run='';
   /* 순서: 현재 재고(입고·출고·이동) → 수량 입력 → 칸 설정(접힘) → 메모. 새 칸·이름표·빈 공간은 설정을 펼쳐서 */
   const ck=s.id+':'+K(r,c),od=P.querySelector('details.cfg'),blank0=x.type!=='slot'||(!x.label&&!cellHasStock(s,r,c)&&!x.layers.some(L=>(L.p&&L.p.length)||String(L.t||'').trim()));
   const cfgOpen=(od&&P.dataset.ck===ck)?od.open:blank0;P.dataset.ck=ck;
   const ph={slot:'예: 선반1, 파레트',label:'예: 현관, 벽쪽, 가운데',void:'예: 복도, 통로'}[x.type];
   P.innerHTML=`<div class="ph"><h2>${shTag()}${code(r,c)}${big?`<small>${x.rs}×${x.cs} 합친 칸</small>`:''}</h2><button class="x" data-a="close">닫기</button></div>
+  ${x.type==='slot'&&GAS&&stockLoaded?ckBoxHTML(s,r,c):''}
   ${x.type==='slot'?x.layers.map((L,i)=>{const k=slotKey(s,r,c,i),list=stockAt(k);return `<div class="sk"><h3>현재 재고${x.layers.length>1?' · '+(i+1)+'층':''}<small>${esc(k)}</small></h3>
     ${stockLoaded||!GAS?stockRows(list,k):'<p class="none">불러오는 중…</p>'}<button class="in" data-in="${esc(k)}">＋ 이 칸에 입고</button>${GAS?`<button class="in bulkb" data-bulk="${esc(k)}">📋 붙여넣기 일괄 입고</button>`:''}${layerMovable(s,r,c,i)?`<button class="mv" data-mvl="${i}">⇄ ${x.layers.length>1?(i+1)+'층':'칸'} 전체 이동</button>`:''}
     ${GAS?`<div class="pp"><span class="pk">📌 지정 제품</span>${(L.p||[]).map((pr,pi)=>`<span class="chip">${nameCat(prodName(pr),prodCat(pr))}<button data-unp="${i},${pi}" aria-label="${esc(prodName(pr))} 지정 해제">✕</button></span>`).join('')}<button class="mv" data-pick="${i}">＋ 제품 지정</button></div>`:''}</div>`}).join(''):''}
@@ -1644,7 +1766,7 @@ function drawCell(){
     ${big?'<button data-a="unmerge">합친 칸 풀기</button>':''}
     ${s.cells[K(r,c)]||cellHasStock(s,r,c)?'<button class="danger" data-a="clearcell">🗑 이 칸 삭제</button>':''}
   </div>`;
-  bindGo(P);if(x.type==='slot'&&GAS)bindQty(P,s,r,c,false);
+  bindGo(P);if(x.type==='slot'&&GAS){bindQty(P,s,r,c,false);bindCkOne(P,s,r,c,()=>drawCell())}
   P.querySelectorAll('[data-bulk]').forEach(b=>b.onclick=()=>openBulk(b.dataset.bulk));
   P.querySelectorAll('[data-bulkcell]').forEach(b=>b.onclick=()=>openBulk(slotKey(s,r,c,0),{convert:{si:S.cur,r,c}}));
   P.querySelectorAll('[data-kind]').forEach(b=>b.onclick=()=>{const y=ensure(s,r,c);if(b.dataset.kind)y.kind=b.dataset.kind;else delete y.kind;save();renderGrid();drawCell()});
@@ -1758,12 +1880,14 @@ function bindQty(P,s,r,c,compact){
     const rows=[];let bad=false;
     Q.forEach(q=>{const cc=qCalc(q);if(!cc.used)return;if(cc.bad){bad=true;return}if(cc.total!==q.q0)rows.push({id:q.id,loc:q.k,qty:cc.total,note:cc.note})});
     if(bad){toast('박스 수를 적은 줄에는 박스당 수량도 넣어주세요');return}
-    const next=()=>{if(compact){const n=nextQtyCell(s,r,c);if(n){cur=n;flashCell(S.cur,n.r,n.c);openQty()}else{closePanel();toast('이 시트의 마지막 칸이에요')}}else drawCell()};
+    const run=RUN&&P.dataset.run==='1';
+    const next=()=>{if(run){checkCell(s,r,c,rows,staffNow(P),()=>runGo(RUN?RUN.i+1:0,1),()=>{sb.disabled=false;sb.textContent=label});return}
+      if(compact){const n=nextQtyCell(s,r,c);if(n){cur=n;flashCell(S.cur,n.r,n.c);openQty()}else{closePanel();toast('이 시트의 마지막 칸이에요')}}else drawCell()};
     if(!rows.length){if(compact){next();return}toast('바뀐 수량이 없어요');return}
-    const ss=P.querySelector('[data-f="qstaff"]'),staff=ss?ss.value:lastStaff();try{if(staff)localStorage.setItem('subtek-staff',staff)}catch(e){}
+    const staff=staffNow(P);try{if(staff)localStorage.setItem('subtek-staff',staff)}catch(e){}
     sb.disabled=true;sb.textContent='저장 중…';
     GAS.withSuccessHandler(res=>{(res.items||[]).forEach(it=>{upsertItem(it);if(host())host().itemUpserted(it)});
-      const arrived=STALE?[]:rows.filter(w=>w.qty>0&&isOrd(w.id)).map(w=>w.id);arrived.forEach(id=>setOrdState(id,''));renderGrid();renderStockBar();
+      const arrived=STALE?[]:rows.filter(w=>w.qty>0&&isOrd(w.id)).map(w=>w.id);arrived.forEach(id=>setOrdState(id,''));markChecked(rows.map(w=>w.loc),Date.now(),staff,'조정');renderGrid();renderStockBar();
       toast(rows.map(w=>(ITEMMAP[w.id]||{}).name+' '+fmtN(w.qty)+'개').join(', ')+' 저장했어요'+(arrived.length?' · 발주완료 해제':''));next()})
     .withFailureHandler(e=>{sb.disabled=false;sb.textContent=label;toast((e&&e.message)||'저장하지 못했어요')})
     .locSetQty({rows,staff});
@@ -1771,9 +1895,9 @@ function bindQty(P,s,r,c,compact){
 }
 /** 수량 입력 창만 (수량 입력 모드에서 칸을 눌렀을 때) */
 function openQty(){
-  const s=sh(),{r,c}=cur,x=get(s,r,c),P=E('panelBody');P.dataset.kind='cell';
-  P.innerHTML=`<div class="ph"><h2>${shTag()}${code(r,c)}${x.label?` <small>${esc(x.label)}</small>`:''}${x.kind?`<small>${esc(x.kind)}</small>`:''}</h2><button class="x" data-a="close">닫기</button></div>${qtyHTML(s,r,c,true)}`;
-  P.querySelector('[data-a="close"]').onclick=closePanel;bindQty(P,s,r,c,true);openPanel();
+  const s=sh(),{r,c}=cur,x=get(s,r,c),P=E('panelBody');P.dataset.kind='cell';P.dataset.run='';
+  P.innerHTML=`<div class="ph"><h2>${shTag()}${code(r,c)}${x.label?` <small>${esc(x.label)}</small>`:''}${x.kind?`<small>${esc(x.kind)}</small>`:''}</h2><button class="x" data-a="close">닫기</button></div>${ckBoxHTML(s,r,c)}${qtyHTML(s,r,c,true)}`;
+  P.querySelector('[data-a="close"]').onclick=closePanel;bindQty(P,s,r,c,true);bindCkOne(P,s,r,c,()=>openQty());openPanel();
   const first=P.querySelector('.qitem [data-qb]');if(first)setTimeout(()=>{first.focus();try{first.select()}catch(e){}},60);
 }
 /** 같은 시트에서 다음(오른쪽→아래) 📌지정·재고 있는 칸 */
@@ -2123,6 +2247,7 @@ E('bQty').onclick=()=>{if(MV)endMove();mergeMode=false;sel.clear();QM=!QM;render
 E('bQtyEnd').onclick=()=>{QM=false;render()};
 E('bOut').onclick=()=>{if(MV)endMove();openOrders()};
 E('bProd').onclick=()=>{if(MV)endMove();openProds()};
+E('bChk').onclick=()=>{if(MV)endMove();openChkList()};
 E('bPasteIn').onclick=()=>{if(MV)endMove();cur=null;openBulk('')};
 E('bMvCancel').onclick=()=>endMove();
 E('bCancel').onclick=()=>{mergeMode=false;sel.clear();render()};
@@ -2167,10 +2292,10 @@ if(HOSTED){
       const o=loc&&loc.data?parse(loc.data):null;version=(loc&&loc.version)||0;const c=S?S.cur:0;
       if(o){S=o;S.cur=c;fixCur();setStatus(cached?'최신 확인 중…':'저장됨')}else if(!S){S=seed();save()}render();applyPendingQ()},
     /** 재고앱의 품목 목록(items[].locs)으로 위치별 재고를 만듦 — 서버에 다시 묻지 않음 */
-    setStock(items,staff){STK={};ITEMS=[];ITEMMAP={};(items||[]).forEach(it=>{const x={id:it.id,name:String(it.name),cat:String(it.cat||''),unit:Number(it.unit)||0};ITEMS.push(x);ITEMMAP[x.id]=x;
+    setStock(items,staff,checks){if(checks&&typeof checks==='object')CHK=checks;STK={};ITEMS=[];ITEMMAP={};(items||[]).forEach(it=>{const x={id:it.id,name:String(it.name),cat:String(it.cat||''),unit:Number(it.unit)||0};ITEMS.push(x);ITEMMAP[x.id]=x;
         Object.keys(it.locs||{}).forEach(k=>{const q=Number(it.locs[k])||0;if(q)(STK[k]=STK[k]||[]).push({id:x.id,name:x.name,cat:x.cat,qty:q})})});
       Object.keys(STK).forEach(k=>STK[k].sort((a,b)=>b.qty-a.qty));if(staff&&staff.length)STAFF=staff;stockLoaded=true;
-      if(S){renderGrid();renderStockBar();if(query())renderResults()}},
+      if(S){renderGrid();renderStockBar();renderOutBtn();if(query())renderResults()}},
     search(q){pendingQ=q||'';applyPendingQ()},
     /** 위치 이름의 칸으로 가서 수량 입력 창 열기 */
     editLoc(k){if(S)editLoc(k)},

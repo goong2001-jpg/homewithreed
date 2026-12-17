@@ -97,4 +97,20 @@ ok(Object.values(st).every(s => s.total === 0 && s.boxes === 0), '전체 초기�
   const st = R('computeStock_')['온수기커버(HJ1) 가공의뢰(베이지)||케이스'];
   ok(r52.created === 1 && st.locs['A동1층! B2'] === 540 && st.locs['B동1층 E14'] === 540 && st.total === 1080, '1,080개를 두 칸에 540씩 (새 품목은 한 번만 등록)');
   throws(() => R('locBulkIn', { loc: '', rows: [{ id: 'SV7||기판', qty: 5 }] }), '칸 없는 줄 거절'); }
+
+// v54: 📋 실사 — 칸별 최종 수정일 (입고·출고·이동·조정 + '실사 확인' 기록 줄, 전체 초기화 줄은 제외)
+{ const n0 = log.rows.length, before = R('computeStock_')['SV7||기판'].locs['A동1층! B2'];
+  log.rows.push([new Date(Date.now() - 50 * 864e5), 'SV7||기판', 'SV7', '기판', 'A동1층! C9', '조정', '', '', 5, -5, 'x', '전체 수량 초기화 5→0', '']);
+  const ck0 = R('locChecks_');
+  ok(!ck0['A동1층! C9'], '전체 초기화 줄은 확인으로 안 침');
+  ok(ck0['A동1층! B2'] === undefined || ck0['A동1층! B2'].t > 0, '확인일 = 시각(ms)');
+  const r = R('locCheck', { rows: [{ id: 'SV7||기판', loc: 'A동1층! B2' }, { id: 'SV7||기판', loc: 'A동1층! B2' }, { id: 'X1||완포', loc: 'A동1층! B2' }], staff: '홍길동' });
+  const add = log.rows.slice(n0 + 1);
+  ok(r.ok && r.rows === 2 && add.length === 2 && r.locs.length === 1, '같은 품목·위치는 한 줄만 (2줄 기록)');
+  ok(add[0][5] === '기록' && add[0][9] === 0 && add[0][8] === before && add[0][11] === '실사 확인 ' + before + '개' && add[0][10] === '홍길동', "'기록' 줄 · 증감 0 · 총개수=지금 수량 · 메모");
+  ok(R('computeStock_')['SV7||기판'].locs['A동1층! B2'] === before, '재고는 그대로');
+  const ck = R('locChecks_')['A동1층! B2'];
+  ok(ck && ck.by === '홍길동' && ck.ty === '실사' && Math.abs(ck.t - r.t) < 5, '최종 수정일이 방금으로 (실사 · 담당자)');
+  ok(R('bootstrap').checks['A동1층! B2'].by === '홍길동', '앱 첫 데이터(bootstrap)에 checks 포함');
+  throws(() => R('locCheck', { rows: [] }), '빈 확인 거절'); }
 console.log(fail ? `\n실패 ${fail}개` : '\n모두 통과'); process.exit(fail ? 1 : 0);
