@@ -22,3 +22,11 @@ test('단어 화면 위에 영어 30분 카드와 추천 순서, 스트릭이 �
   expect(screen.getByText(/0일 연속/)).toBeInTheDocument();
   expect(screen.getByText(/복습 \d+ · 새 단어 \d+/)).toBeInTheDocument();
 });
+
+test('영어 탭에 AI 친구랑 말하기 버튼이 있고 새 탭으로 연다', () => {
+  render(<App />);
+  const link = screen.getByRole('link', { name: /AI 친구랑 말하기/ });
+  expect(link).toHaveAttribute('href', 'https://claude.ai/artifact/8AjWkoCCNVRojY8kbk7Md7');
+  expect(link).toHaveAttribute('target', '_blank');
+  expect(screen.getByText('크롬에서 열려요 · 아빠 계정 로그인 필요')).toBeInTheDocument();
+});

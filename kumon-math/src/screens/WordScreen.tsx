@@ -45,6 +45,9 @@ function weeklyCardDate(): string | null {
   } catch { return null; }
 }
 
+/** AI 영어 친구 — Claude 페이지 '구름이의 영어 친구' */
+const AI_FRIEND_URL = 'https://claude.ai/artifact/8AjWkoCCNVRojY8kbk7Md7';
+
 export default function WordScreen() {
   const {
     progress, learnNext, answer, earnCoupon, useCoupon, tradeCoupon,
@@ -331,6 +334,24 @@ export default function WordScreen() {
           onAdd={m => { logDay('offMin', m); if (m > 0) markActive(); }}
           onClose={() => setOffApp(null)} />
       )}
+
+      {/* AI 영어 친구 — Claude 페이지 '구름이의 영어 친구'를 새 탭으로 연다 */}
+      <div style={{ width: '100%', maxWidth: 380, marginBottom: 12, textAlign: 'center' }}>
+        <a
+          href={AI_FRIEND_URL}
+          target="_blank"
+          rel="noopener noreferrer"
+          onClick={() => playClick()}
+          style={{
+            display: 'block', padding: '12px 14px', borderRadius: 16, textDecoration: 'none',
+            background: 'linear-gradient(135deg,#a1c4fd,#c2e9fb)', color: '#1f3b6e',
+            fontSize: 16, fontWeight: 900, boxShadow: '0 4px 14px rgba(161,196,253,0.6)',
+          }}
+        >🤖 AI 친구랑 말하기</a>
+        <div style={{ fontSize: 11, fontWeight: 700, color: '#8a7a9a', marginTop: 4 }}>
+          크롬에서 열려요 · 아빠 계정 로그인 필요
+        </div>
+      </div>
 
       {/* 소리 단계를 다 배웠으면 졸업 시험 — 문제를 푸는 동안에는 감춘다 */}
       {progress.pendingGrad.length > 0 && (progress.phase !== 'test' || testFinished) && (
