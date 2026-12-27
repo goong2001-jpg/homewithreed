@@ -74,8 +74,11 @@ pages.forEach(p => {
 });
 
 // 소리: 아이폰은 처음에 누른 <audio> 하나만 계속 틀 수 있어서 하나를 돌려 쓴다.
+// taps: 2 이면 <id>-tap.mp3, <id>-tap2.mp3 를 누를 때마다 번갈아 튼다
+const tapKeys = p => Array.from({ length: p.taps || 1 }, (_, n) => p.id + '-tap' + (n ? n + 1 : ''));
+const tapped = {};
 const player = new Audio(), blobs = {};
-for (const p of pages) for (const k of [p.id, p.id + '-tap'])
+for (const p of pages) for (const k of [p.id, ...tapKeys(p)])
   fetch(`audio/${k}.mp3`).then(r => r.ok ? r.blob() : Promise.reject()).then(b => { blobs[k] = URL.createObjectURL(b); }).catch(() => {});
 
 // i 는 끝없이 커지거나 작아지고, 실제 장은 N 으로 나눈 나머지다(마지막 다음은 다시 첫 장)
@@ -89,7 +92,8 @@ function speak(tap) {
   const done = () => { if (me !== turn) return; clearTimeout(timer); busy = false; };
   clearTimeout(timer);
   timer = setTimeout(done, 4000);              // 소리가 안 나도 화면이 멈추지 않게
-  const key = tap ? p.id + '-tap' : p.id;
+  let key = p.id;
+  if (tap) { const ks = tapKeys(p), c = tapped[p.id] || 0; key = ks[c % ks.length]; tapped[p.id] = c + 1; }
   let fell = false;
   const fallback = () => {                       // 파일을 못 틀면 기기 목소리로
     if (me !== turn || fell) return; fell = true;

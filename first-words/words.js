@@ -1,6 +1,7 @@
 // 그림책 내용은 전부 여기서 고친다.
 // word = 화면 글자, more = 그림을 눌렀을 때 이어지는 말, img = 그림이나 사진, color = 그림 뒤 바탕색
 // 소리 파일: audio/<id>.mp3 (넘겼을 때) · audio/<id>-tap.mp3 (그림을 눌렀을 때)
+// taps: 2 를 넣으면 <id>-tap2.mp3 도 번갈아 튼다
 // 사진으로 바꾸기: img 폴더에 dog.jpg 를 올리고 아래 img 를 'img/dog.jpg' 로 고친다.
 window.WORDS = [
   { id: 'mom',    word: '엄마',   more: '안녕',       img: 'img/mom.svg',    color: '#f6a5a0' },
