@@ -20,7 +20,10 @@ body{font-family:Jua,"Apple SD Gothic Neo","Noto Sans KR",sans-serif;background:
 .page{position:absolute;inset:0;top:-300%;display:grid;grid-template-rows:64% 36%;background:#fffdf8}
 .pic{border:0;padding:max(24px,env(safe-area-inset-top)) 24px 24px;margin:0;font:inherit;background:var(--c);display:grid;place-items:center;overflow:hidden;min-height:0;touch-action:none}
 .pic img{width:min(68vw,46vh);height:min(68vw,46vh);object-fit:contain;pointer-events:none;-webkit-user-drag:none}
-.pic.photo{padding:0}.pic.photo img{width:100%;height:100%;object-fit:cover}
+/* 사진은 어떤 화면에서도 자르지 않고 전부 보인다. 남는 자리는 같은 사진을 흐리게 깐다 */
+.pic.photo{position:relative;padding:0}
+.pic.photo img{position:absolute;inset:0;width:100%;height:100%;object-fit:contain}
+.pic.photo::before{content:"";position:absolute;inset:-40px;background:var(--p) center/cover;filter:blur(24px)}
 .pic:focus-visible{outline:6px solid #2b2622;outline-offset:-10px}
 .word{display:grid;place-items:center;align-content:center;margin:0;padding:0 16px env(safe-area-inset-bottom);font-size:min(25vw,17vh);line-height:1.1;font-weight:400;white-space:nowrap}
 .say .pic img{animation:hop .5s ease-in-out 2}
@@ -35,7 +38,7 @@ body{font-family:Jua,"Apple SD Gothic Neo","Noto Sans KR",sans-serif;background:
 #start h1{font-size:min(11vw,44px);line-height:1.05;margin:0;font-weight:400}
 #start p{margin:0;font-size:17px;line-height:1.5;color:#5e554d}
 #go{background:#e8684a;color:#fff;font-size:26px;padding:14px 52px;border-radius:10px;text-shadow:0 1px 1px #0004}
-@media(orientation:landscape){.page,#start{grid-template-rows:none;grid-template-columns:55% 45%}.word{font-size:min(11vw,34vh)}.pic img,#start img{width:min(42vw,70vh);height:min(42vw,70vh)}}
+@media(orientation:landscape){.page,#start{grid-template-rows:none;grid-template-columns:55% 45%}.word{font-size:min(11vw,34vh)}.pic:not(.photo) img,#start img{width:min(42vw,70vh);height:min(42vw,70vh)}}
 @media(prefers-reduced-motion:reduce){#track{transition:none}.say .pic img{animation:none}}
 </style>
 </head>
@@ -61,6 +64,7 @@ pages.forEach(p => {
   pic.className = 'pic' + (/\.svg$/.test(p.img) ? '' : ' photo');
   pic.setAttribute('aria-label', p.word);
   const img = new Image(); img.src = p.img; img.alt = ''; img.draggable = false;
+  if (pic.classList.contains('photo')) pic.style.setProperty('--p', `url("${new URL(p.img, document.baseURI)}")`);
   pic.append(img);
   const w = document.createElement('h2');
   w.className = 'word';
@@ -127,6 +131,12 @@ const end = e => {
 };
 addEventListener('pointerup', end);
 addEventListener('pointercancel', end);
+let wheelAt = 0;
+addEventListener('wheel', e => {                   // PC 마우스 휠: 한 번 굴리면 한 장
+  if (!$('start').hidden || Math.abs(e.deltaY) < 4) return;
+  const quiet = e.timeStamp - wheelAt > 200; wheelAt = e.timeStamp;
+  if (quiet && !busy) go(e.deltaY > 0 ? 1 : -1);
+}, { passive: true });
 addEventListener('contextmenu', e => e.preventDefault());
 document.addEventListener('touchmove', e => e.preventDefault(), { passive: false });
 addEventListener('keydown', e => {
