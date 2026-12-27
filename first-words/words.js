@@ -5,10 +5,10 @@
 window.WORDS = [
   { id: 'mom',    word: '엄마',   more: '안녕',       img: 'img/mom.svg',    color: '#f6a5a0' },
   { id: 'dad',    word: '아빠',   more: '안녕',       img: 'img/dad.svg',    color: '#8cc7b5' },
+  { id: 'sister', word: '누나',   more: '사랑해',     img: 'img/sister.svg', color: '#ee8f7c' },
   { id: 'dog',    word: '강아지', more: '멍멍',       img: 'img/dog.svg',    color: '#a9d2ea' },
   { id: 'cat',    word: '고양이', more: '야옹',       img: 'img/cat.svg',    color: '#c5d98a' },
   { id: 'water',  word: '물',     more: '꿀꺽꿀꺽',   img: 'img/water.svg',  color: '#f9d56e' },
-  { id: 'milk',   word: '우유',   more: '맛있다',     img: 'img/milk.svg',   color: '#e98d6b' },
   { id: 'ball',   word: '공',     more: '데굴데굴',   img: 'img/ball.svg',   color: '#7fc08a' },
   { id: 'shoe',   word: '신발',   more: '신어 보자',  img: 'img/shoe.svg',   color: '#f7c59f' },
   { id: 'car',    word: '자동차', more: '부릉부릉',   img: 'img/car.svg',    color: '#8fc6d6' },
