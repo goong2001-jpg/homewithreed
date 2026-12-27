@@ -1,0 +1,159 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<title>열 장 그림책</title>
+<meta name="claude:search" content="아기 첫 단어 그림책. 위로 밀면 그림 한 장과 단어가 나오고 소리로 읽어 준다. 그림을 누르면 한 번 더 말한다. 큰 그림과 큰 한글 단어 열 장을 보면 끝나는 플래시카드.">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="theme-color" content="#a9d2ea">
+<style>
+@font-face{font-family:Jua;src:url(jua.woff2) format("woff2");font-display:swap}
+:root{color-scheme:light}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+html,body{margin:0;height:100%;overflow:hidden;overscroll-behavior:none;position:fixed;inset:0}
+body{font-family:Jua,"Apple SD Gothic Neo","Noto Sans KR",sans-serif;background:#fffdf8;color:#2b2622;touch-action:none;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none}
+[hidden]{display:none!important}
+#stage,#track{position:absolute;inset:0}
+#track{transition:transform .32s cubic-bezier(.2,.8,.3,1)}
+#track.drag{transition:none}
+.page{position:absolute;inset:0;display:grid;grid-template-rows:64% 36%;background:#fffdf8}
+.pic{border:0;padding:max(24px,env(safe-area-inset-top)) 24px 24px;margin:0;font:inherit;background:var(--c);display:grid;place-items:center;overflow:hidden;min-height:0;touch-action:none}
+.pic img{width:min(68vw,46vh);height:min(68vw,46vh);object-fit:contain;pointer-events:none;-webkit-user-drag:none}
+.pic.photo{padding:0}.pic.photo img{width:100%;height:100%;object-fit:cover}
+.pic:focus-visible{outline:6px solid #2b2622;outline-offset:-10px}
+.word{display:grid;place-items:center;align-content:center;margin:0;padding:0 16px env(safe-area-inset-bottom);font-size:min(25vw,17vh);line-height:1.1;font-weight:400;white-space:nowrap}
+.say .pic img{animation:hop .5s ease-in-out 2}
+@keyframes hop{50%{transform:translateY(-5%) scale(1.06)}}
+.bye .word{font-size:min(16vw,11vh)}
+.word small{font-size:17px;line-height:1.5;margin-top:14px;color:#5e554d;white-space:normal;text-align:center}
+#again,#go{font:inherit;color:#2b2622;border:0;touch-action:none}
+#again{position:absolute;right:12px;bottom:calc(10px + env(safe-area-inset-bottom));font-size:14px;padding:14px 16px;background:linear-gradient(#e4dccf,#e4dccf) no-repeat left/0 100% #f3eee4;border-radius:6px}
+#again.hold{background-size:100% 100%;transition:background-size 2s linear}
+#start{position:absolute;inset:0;display:grid;grid-template-rows:64% 36%;background:#fffdf8;z-index:2}
+#start .top{background:#a9d2ea;display:grid;place-items:center;overflow:hidden}
+#start img{width:min(68vw,46vh)}
+#start .bot{display:grid;justify-items:center;align-content:center;gap:12px;padding:0 20px env(safe-area-inset-bottom);text-align:center}
+#start h1{font-size:min(11vw,44px);line-height:1.05;margin:0;font-weight:400}
+#start p{margin:0;font-size:17px;line-height:1.5;color:#5e554d}
+#go{background:#e8684a;color:#fff;font-size:26px;padding:14px 52px;border-radius:10px;text-shadow:0 1px 1px #0004}
+@media(orientation:landscape){.page,#start{grid-template-rows:none;grid-template-columns:55% 45%}.word{font-size:min(11vw,34vh)}.bye .word{font-size:min(8vw,24vh)}.pic img,#start img{width:min(42vw,70vh);height:min(42vw,70vh)}}
+@media(prefers-reduced-motion:reduce){#track{transition:none}.say .pic img{animation:none}}
+</style>
+</head>
+<body>
+<div id="stage"><div id="track"></div><button id="again" type="button" hidden>어른이 꾹 누르면 다시 보기</button></div>
+<div id="start">
+  <div class="top"><img src="img/dog.svg" alt=""></div>
+  <div class="bot"><h1>열 장 그림책</h1><p>무릎에 앉혀 같이 말해 주세요.</p><button id="go" type="button">시작</button></div>
+</div>
+<script src="words.js"></script>
+<script>
+{
+const $ = id => document.getElementById(id);
+const pages = [...WORDS, BYE], last = pages.length - 1;
+const track = $('track'), stage = $('stage'), again = $('again');
+
+// 오늘 어디까지 봤는지(이 기기에만). 다 본 날은 다시 열어도 끝 장면이 나온다.
+const today = () => { const d = new Date(); return [d.getFullYear(), d.getMonth() + 1, d.getDate()].join('-'); };
+const load = () => { try { const s = JSON.parse(localStorage.getItem('first-words')); return s && s.day === today() ? Math.max(0, Math.min(last, s.i | 0)) : 0; } catch { return 0; } };
+const save = () => { try { localStorage.setItem('first-words', JSON.stringify({ day: today(), i })); } catch {} };
+
+pages.forEach((p, n) => {
+  const el = document.createElement('section');
+  el.className = 'page' + (n === last ? ' bye' : '');
+  el.style.cssText = `top:${n * 100}%;bottom:auto;height:100%;--c:${p.color}`;
+  const pic = document.createElement('button');
+  pic.type = 'button';
+  pic.className = 'pic' + (/\.svg$/.test(p.img) ? '' : ' photo');
+  pic.setAttribute('aria-label', p.word);
+  const img = new Image(); img.src = p.img; img.alt = ''; img.draggable = false;
+  pic.append(img);
+  const w = document.createElement('h2');
+  w.className = 'word';
+  w.textContent = p.word;
+  if (n === last) { const s = document.createElement('small'); s.textContent = '이제 집에서 진짜를 찾아봐요.'; w.append(s); }
+  el.append(pic, w);
+  track.append(el);
+});
+
+// 소리: 아이폰은 처음에 누른 <audio> 하나만 계속 틀 수 있어서 하나를 돌려 쓴다.
+const player = new Audio(), blobs = {};
+for (const p of pages) for (const k of p === BYE ? [p.id] : [p.id, p.id + '-tap'])
+  fetch(`audio/${k}.mp3`).then(r => r.ok ? r.blob() : Promise.reject()).then(b => { blobs[k] = URL.createObjectURL(b); }).catch(() => {});
+
+let i = load(), busy = false, turn = 0, timer = 0;
+function speak(tap) {
+  const p = pages[i], me = ++turn, el = track.children[i];
+  busy = true;
+  for (const x of track.children) x.classList.remove('say');
+  void el.offsetWidth; el.classList.add('say');
+  const done = () => { if (me !== turn) return; clearTimeout(timer); busy = false; };
+  clearTimeout(timer);
+  timer = setTimeout(done, 4000);              // 소리가 안 나도 화면이 멈추지 않게
+  const key = tap && p !== BYE ? p.id + '-tap' : p.id;
+  let fell = false;
+  const fallback = () => {                       // 파일을 못 틀면 기기 목소리로
+    if (me !== turn || fell) return; fell = true;
+    try {
+      const u = new SpeechSynthesisUtterance(tap && p.more ? `${p.word}! ${p.more}` : p.word);
+      u.lang = 'ko-KR'; u.rate = .85; u.onend = done;
+      speechSynthesis.cancel(); speechSynthesis.speak(u);
+    } catch {}
+  };
+  player.onended = () => setTimeout(done, 200);
+  player.onerror = fallback;
+  player.src = blobs[key] || `audio/${key}.mp3`;
+  player.play().catch(e => { if (e.name !== 'AbortError') fallback(); });
+}
+function place(dy = 0) { track.style.transform = `translateY(calc(${-i * 100}% + ${dy}px))`; }
+function show() { place(); again.hidden = i !== last; }
+function go(d) {
+  const n = i + d;
+  if (busy || i === last || n < 0) return show();  // 말이 끝나야 넘어가고, 끝 장면에서는 안 넘어간다
+  i = n; save(); show(); speak(false);
+}
+
+let id = null, y0 = 0, x0 = 0, dy = 0, pic = false;
+stage.addEventListener('pointerdown', e => {
+  if (e.target === again) return;
+  id = e.pointerId; y0 = e.clientY; x0 = e.clientX; dy = 0;  // 손가락이 여럿이면 마지막 것만
+  pic = !!e.target.closest('.pic');
+});
+addEventListener('pointermove', e => {
+  if (e.pointerId !== id) return;
+  dy = e.clientY - y0;
+  const stuck = busy || i === last || (i === 0 && dy > 0);
+  track.classList.add('drag');
+  place(stuck ? dy * .12 : dy);
+});
+const end = e => {
+  if (e.pointerId !== id) return;
+  id = null; track.classList.remove('drag');
+  const ok = e.type === 'pointerup';
+  if (ok && Math.abs(dy) > 45) go(dy < 0 ? 1 : -1);
+  else { show(); if (ok && pic && !busy && Math.hypot(e.clientX - x0, dy) < 14) speak(true); }
+};
+addEventListener('pointerup', end);
+addEventListener('pointercancel', end);
+addEventListener('contextmenu', e => e.preventDefault());
+document.addEventListener('touchmove', e => e.preventDefault(), { passive: false });
+addEventListener('keydown', e => {
+  if (!$('start').hidden) return;
+  if (e.key === 'ArrowDown' || e.key === 'ArrowUp') { e.preventDefault(); go(e.key === 'ArrowDown' ? 1 : -1); }
+  else if ((e.key === 'Enter' || e.key === ' ') && !e.repeat && e.target !== again) { e.preventDefault(); if (!busy) speak(true); }
+});
+
+// 다시 보기: 아이가 못 누르게 2초 꾹
+let hold = 0;
+const restart = () => { again.classList.remove('hold'); i = 0; save(); show(); speak(false); };
+again.addEventListener('pointerdown', () => { again.classList.add('hold'); hold = setTimeout(restart, 2000); });
+for (const t of ['pointerup', 'pointerleave', 'pointercancel']) again.addEventListener(t, () => { clearTimeout(hold); again.classList.remove('hold'); });
+
+$('go').addEventListener('click', () => { $('start').hidden = true; show(); speak(false); });
+document.addEventListener('visibilitychange', () => { if (document.hidden) player.pause(); });
+track.classList.add('drag'); show(); requestAnimationFrame(() => track.classList.remove('drag'));
+}
+</script>
+</body>
+</html>
