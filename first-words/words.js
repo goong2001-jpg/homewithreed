@@ -14,4 +14,3 @@ window.WORDS = [
   { id: 'car',    word: '자동차', more: '부릉부릉',   img: 'img/car.svg',    color: '#8fc6d6' },
   { id: 'banana', word: '바나나', more: '냠냠',       img: 'img/banana.svg', color: '#ef8f8f' },
 ];
-window.BYE = { id: 'bye', word: '안녕, 끝!', img: 'img/bye.svg', color: '#f9d56e' };
