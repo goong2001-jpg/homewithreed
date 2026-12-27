@@ -24,6 +24,8 @@ body{font-family:Jua,"Apple SD Gothic Neo","Noto Sans KR",sans-serif;background:
 .pic:focus-visible{outline:6px solid #2b2622;outline-offset:-10px}
 .word{display:grid;place-items:center;align-content:center;margin:0;padding:0 16px env(safe-area-inset-bottom);font-size:min(25vw,17vh);line-height:1.1;font-weight:400;white-space:nowrap}
 .say .pic img{animation:hop .5s ease-in-out 2}
+.say .photo img{animation-name:grow}
+@keyframes grow{50%{transform:scale(1.06)}}
 @keyframes hop{50%{transform:translateY(-5%) scale(1.06)}}
 #go{font:inherit;color:#2b2622;border:0;touch-action:none}
 #start{position:absolute;inset:0;display:grid;grid-template-rows:64% 36%;background:#fffdf8;z-index:2}
