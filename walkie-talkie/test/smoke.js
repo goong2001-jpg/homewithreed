@@ -118,6 +118,23 @@ function check(name, ok, extra) { console.log((ok ? 'PASS  ' : 'FAIL  ') + name 
   await b.waitForFunction(() => document.querySelectorAll('#members li').length === 1, null, { timeout: 30000, polling: 200 });
   check('C 퇴장 시 B 목록에서 사라짐', await b.evaluate(() => document.querySelectorAll('#members li').length) === 1);
 
+  // 허브가 잠깐 끊긴 사이(카톡으로 번호 보내러 나감) 상대가 들어와 허브를 차지해도 서로 만나야 한다
+  console.log('... 허브 끊김 복구 확인');
+  const members = p => p.evaluate(() => document.querySelectorAll('#members li').length);
+  const e1 = await openPage(), e2 = await openPage();
+  global.__pages.e1 = e1; global.__pages.e2 = e2;
+  await join(e1, '아빠', '5678');
+  await e1.waitForFunction(() => document.getElementById('members').textContent.includes('⭐'), null, { timeout: 15000, polling: 200 });
+  await e1.evaluate(() => window.__peers.forEach(p => p._drop()));
+  await join(e2, '엄마', '5678');
+  try {
+    for (const p of [e1, e2]) await p.waitForFunction(() => document.querySelectorAll('#members li').length === 2, null, { timeout: 20000, polling: 200 });
+  } catch (_) {}
+  check('끊겼던 허브와 새 참가자가 만남', await members(e1) === 2 && await members(e2) === 2, await e1.textContent('#members') + ' / ' + await e2.textContent('#members'));
+  const stars = (await e1.textContent('#members') + await e2.textContent('#members')).split('⭐').length - 1;
+  check('허브는 한 명뿐', stars === 1, String(stars));
+  await e1.click('#leaveBtn'); await e2.click('#leaveBtn');
+
   // PeerJS 가 안 내려온 경우: 마이크를 열기 전에 알려야 한다
   const d = await ctx.newPage();
   global.__pages.d = d;

@@ -44,6 +44,7 @@
     peer: null,            // 내 통화용 Peer
     hubPeer: null,         // 허브 자리를 차지했을 때만 존재 (명단 관리 전용)
     isHub: false,
+    revivePeer: null, reviveHub: null,   // 끊긴 브로커에 지금 바로 다시 붙는 함수
     hubConn: null,         // 멤버일 때 허브로 가는 데이터 연결
     hubMembers: {},        // 허브일 때: id -> { name, seen, conn }
     roster: {},            // 모두: id -> name
@@ -417,7 +418,7 @@
   // 큰 쪽은 한참 기다려도 안 걸려 오면 그때 건다. 시도를 다 쓰면 잠시 쉬었다가 처음부터 다시 건다.
   // (예전엔 작은 쪽이 시도를 다 쓰면 영영 안 걸고, 큰 쪽은 아예 안 걸어서 서로 기다리기만 했다)
   function connectPeer(id) {
-    if (id === state.myId || !state.peer || state.peer.destroyed) return;
+    if (id === state.myId || !state.peer || state.peer.destroyed || state.peer.disconnected) return;
     var p = getPeerRec(id), now = Date.now();
     if (p.dc || p.mc || p.timer) return;      // 이미 걸려 있거나 걸리는 중
     if (state.myId > id && now - p.since < HIGHER_DIAL_MS) return;   // 반대쪽이 걸어온다
@@ -456,7 +457,43 @@
     return true;
   }
 
+  /* ---------- 브로커 재접속 ----------
+   * 카톡으로 채널 번호를 보내러 나가거나 화면이 꺼지면 폰이 브로커 연결을 끊는다.
+   * 통화용·허브용 Peer 둘 다 되살려야 한다. 바로 안 붙으면 간격을 늘려 가며 다시 건다.
+   */
+  function keepBroker(peer, label, alive) {
+    var wait = 1000, timer = null;
+    function go() {
+      if (timer) { clearTimeout(timer); timer = null; }
+      if (alive() && peer.disconnected && !peer.destroyed) { try { peer.reconnect(); } catch (e) {} }
+    }
+    peer.on('open', function () { wait = 1000; });
+    peer.on('disconnected', function () {
+      if (!alive()) return;
+      log(label + ' 브로커 연결 끊김 → ' + wait / 1000 + '초 뒤 재접속');
+      if (timer) clearTimeout(timer);
+      timer = setTimeout(go, wait);
+      wait = Math.min(wait * 2, 15000);
+    });
+    return go;
+  }
+
+  function reviveBroker() {
+    if (state.revivePeer) state.revivePeer();
+    if (state.reviveHub) state.reviveHub();
+  }
+
   /* ---------- 허브(명단 관리) ---------- */
+  // 끊긴 사이 다른 사람이 허브 자리를 차지했다. 그대로 두면 한 채널에 허브가 둘이 되어 서로를 못 찾는다.
+  function stepDownHub() {
+    var hp = state.hubPeer;
+    log('그 사이 다른 사람이 허브가 됨 → 참가자로 다시 접속');
+    state.hubPeer = null; state.reviveHub = null; state.isHub = false; state.hubMembers = {};
+    try { hp.destroy(); } catch (e) {}
+    renderMembers();
+    connectToHub();
+  }
+
   function hubBroadcastRoster() {
     var list = [{ id: state.myId, name: state.name }];
     Object.keys(state.hubMembers).forEach(function (id) {
@@ -477,8 +514,11 @@
     var settled = false;
 
     hp.on('open', function () {
+      if (settled) { log('허브 자리 복구됨'); return; }   // 재접속 때도 open 이 다시 온다
       settled = true;
+      if (!state.peer) { hp.destroy(); return; }          // 기다리는 사이 나갔다
       state.hubPeer = hp;
+      state.reviveHub = keepBroker(hp, '허브', function () { return state.hubPeer === hp; });
       state.isHub = true;
       log('내가 허브가 되었습니다.');
       hp.on('connection', function (conn) {
@@ -504,7 +544,10 @@
         conn.on('close', gone);
         conn.on('error', gone);
       });
-      hp.on('error', function (e) { log('허브 오류: ' + (e && e.type || e)); });
+      hp.on('error', function (e) {
+        if (e && e.type === 'unavailable-id' && state.hubPeer === hp) { stepDownHub(); return; }
+        log('허브 오류: ' + (e && e.type || e));
+      });
       renderMembers();
     });
 
@@ -524,6 +567,7 @@
 
   function connectToHub() {
     if (state.isHub || state.hubConn || !state.peer || state.peer.destroyed) return;   // 나간 뒤 늦게 도는 타이머
+    if (state.peer.disconnected) { setTimeout(connectToHub, 1000); return; }   // 내 브로커 연결부터 살아나야 한다
     var conn = state.peer.connect(state.hubId, { reliable: true, metadata: { name: state.name } });
     var opened = false;
 
@@ -627,8 +671,10 @@
     if (document.visibilityState === 'visible') {
       if (state.audioCtx && state.audioCtx.state === 'suspended' && state.audioCtx.resume) state.audioCtx.resume();
       if (state.peer && !state.wakeLock) keepAwake();
+      reviveBroker();
     }
   });
+  window.addEventListener('online', reviveBroker);
 
   /* ---------- 입장 / 퇴장 ---------- */
   function join() {
@@ -677,8 +723,11 @@
       var opened = false;
 
       peer.on('open', function () {
+        // 재접속 때도 open 이 다시 온다. 아래를 또 실행하면 수신 처리가 중복 등록되어 들어온 연결을 스스로 끊는다.
+        if (opened) { log('브로커 재접속됨'); return; }
         opened = true;
         state.peer = peer;
+        state.revivePeer = keepBroker(peer, '내', function () { return state.peer === peer; });
         log('브로커 접속됨');
         $('joinBtn').disabled = false;
         joinMsg('');
@@ -696,10 +745,6 @@
           if (call.metadata && call.metadata.name) getPeerRec(call.peer).name = call.metadata.name;
           call.answer(state.localStream);
           wirePeerCall(call.peer, call);
-        });
-        peer.on('disconnected', function () {
-          log('브로커 연결 끊김 → 재접속');
-          try { peer.reconnect(); } catch (e) {}
         });
         peer.on('error', function (e) {
           var type = e && e.type;
@@ -740,6 +785,7 @@
     if (state.localStream) state.localStream.getTracks().forEach(function (t) { t.stop(); });
     if (state.wakeLock) { try { state.wakeLock.release(); } catch (e) {} }
     state.peer = null; state.hubPeer = null; state.hubConn = null; state.isHub = false;
+    state.revivePeer = null; state.reviveHub = null;
     state.localStream = null; state.micTrack = null; state.wakeLock = null;
     state.peers = {}; state.roster = {}; state.hubMembers = {};
     $('talkView').classList.add('hidden');
