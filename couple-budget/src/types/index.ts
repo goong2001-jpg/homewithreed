@@ -44,6 +44,17 @@ export const PERSON_COLORS = [
   '#3498db', '#e8748f', '#27ae60', '#f39c12', '#9b59b6', '#16a085',
 ];
 
+/**
+ * '가족 공통' (v26) — 아이 둘이 같이 쓰는 돈처럼 한 사람 몫이 아닌 지출을 적는 자리.
+ * 보통 사람과 똑같은 Person 이지만 id 가 **정해져 있다**: 두 폰이 각자 만들어도 같은 기록 하나로 합쳐진다.
+ * updatedAt 0 이라 이름을 바꾸면(예: '육아') 바꾼 쪽이 이긴다. 지우면 툼스톤이 남아 다시 생기지 않는다.
+ * '이 폰은 누구 폰' 고르기에는 나오지 않는다 (사람이 아니라서).
+ */
+export const SHARED_PERSON_ID = 'shared';
+export const SHARED_PERSON: Person = {
+  id: SHARED_PERSON_ID, name: '가족 공통', color: '#9b59b6', order: 99, createdAt: 0, updatedAt: 0,
+};
+
 // ======================= 수입 (월별 · 사람별) =======================
 
 export interface IncomeEntry extends Syncable {
@@ -102,6 +113,132 @@ export interface Expense extends Syncable {
   content: string;
   personId: string;
   createdAt: number;
+  /**
+   * '이 날은 안 썼어요' 표시 (v17). 금액 0원짜리 기록으로 남긴다.
+   * 새 컬렉션을 만들지 않은 이유: Firestore 규칙·백업 형식을 그대로 두고도 두 폰에 넘어가게 하려고.
+   * 옛 기록에는 이 필드가 없다 — 없으면 보통 지출이다.
+   */
+  noSpend?: boolean;
+  /**
+   * 경조사 장부의 '낸 돈'을 지출처럼 보이게 만든 줄이면 그 경조사 기록의 id (v19).
+   * ⚠️ 화면·계산용으로만 만들어지고 **저장되지 않는다** (utils/gifts.ts giftsAsExpenses).
+   *    고치거나 지울 때는 이 id 로 경조사 기록을 고친다.
+   */
+  giftId?: string;
+}
+
+/** '안 쓴 날' 표시에 넣는 내용 글자 (옛 버전 앱에서는 0원짜리 내역으로 보인다) */
+export const NO_SPEND_CONTENT = '안 쓴 날';
+
+// ================= 카테고리별 월 상한 (예산) =================
+
+/**
+ * 카테고리 하나의 한 달 쓸 수 있는 상한.
+ *
+ * id 는 `budget-식비` 처럼 **카테고리에서 결정**된다 — 두 폰이 각자 같은 카테고리에
+ * 상한을 넣어도 문서가 하나로 합쳐지고(last-write-wins), 카테고리당 한 건만 남는다.
+ * 상한을 지우면 툼스톤(deleted)으로 남긴다 — 다른 레코드와 같은 이유 (Syncable 주석).
+ */
+export interface CategoryBudget extends Syncable {
+  category: ExpenseCategory;
+  monthlyLimit: number;   // 원. 0 이하는 저장하지 않는다 (= 상한 없음)
+}
+
+export const budgetIdOf = (category: ExpenseCategory): string => `budget-${category}`;
+
+/** 상한 경고가 켜지는 비율 — 80% 부터 주황, 100% 부터 빨강 */
+export const BUDGET_WARN_RATIO = 0.8;
+
+/** 카테고리별 상한 대비 사용 현황 (budget.ts budgetStatus 산출물) */
+export interface BudgetStatusRow {
+  category: ExpenseCategory;
+  spent: number;
+  limit: number;
+  ratio: number;    // spent / limit (상한을 넘으면 1 보다 크다)
+}
+
+/** 자주 쓰는 지출 후보 (budget.ts frequentExpenses 산출물) */
+export interface FrequentExpense {
+  category: ExpenseCategory;
+  content: string;
+  amount: number;
+  /** 가장 최근에 이 조합으로 쓴 사람 — 원탭 입력 때 기본값으로 쓴다 */
+  personId: string;
+  count: number;
+  lastDate: DateKey;
+}
+
+/** 매달 나가는 것 같은 지출 — 고정지출로 옮기자고 권할 후보 (budget.ts recurringCandidates 산출물) */
+export interface RecurringCandidate {
+  /** 내용+금액으로 만든 열쇠 — '아니에요'를 누른 후보를 이 폰이 기억할 때 쓴다 */
+  key: string;
+  content: string;
+  amount: number;
+  category: ExpenseCategory;
+  personId: string;
+  /** 연달아 나온 달 (오래된 달부터) */
+  months: MonthKey[];
+  /** 고정지출로 옮기면 시작할 달 = 마지막으로 적은 달의 다음 달 (두 번 빠지지 않게) */
+  startMonth: MonthKey;
+}
+
+// ================= 경조사 · 용돈 (오고 간 돈, 별도 장부) =================
+
+/**
+ * 축의금·부의금·아이들 용돈처럼 **집 밖 사람과 오고 간 돈**.
+ *
+ * ⚠️ 일부러 저금통(하루 수입) 계산에 넣지 않는다.
+ * 축의금 30만원이 하루 예산에서 빠지면 그날 저금통이 빨갛게 되는데,
+ * 그건 '생활비를 헤프게 썼다'는 뜻이 아니라서 신호를 망친다.
+ * 아이가 받은 용돈도 우리가 쓸 돈이 아니다.
+ * 그래서 '나중에 찾아보는 장부'로 따로 둔다.
+ */
+export type GiftDirection = 'in' | 'out';   // 받음 / 냄
+
+export type GiftKind = '축의금' | '부의금' | '용돈' | '돌잔치' | '선물' | '기타';
+
+export const GIFT_KINDS: GiftKind[] =
+  ['축의금', '부의금', '용돈', '돌잔치', '선물', '기타'];
+
+export const GIFT_KIND_EMOJI: Record<GiftKind, string> = {
+  축의금: '💐', 부의금: '🕯️', 용돈: '🧧', 돌잔치: '🎂', 선물: '🎁', 기타: '📌',
+};
+
+/** 종류를 고르면 방향은 대개 정해져 있다 — 기본값으로만 쓰고 바꿀 수 있다 */
+export const GIFT_KIND_DEFAULT_DIRECTION: Record<GiftKind, GiftDirection> = {
+  축의금: 'out', 부의금: 'out', 용돈: 'in', 돌잔치: 'out', 선물: 'in', 기타: 'out',
+};
+
+export interface GiftEntry extends Syncable {
+  date: DateKey;
+  /** date.slice(0,7) 비정규화 — 지출과 같은 이유 */
+  month: MonthKey;
+  direction: GiftDirection;
+  amount: number;
+  kind: GiftKind;
+  /** 상대방 — '김철수 결혼', '외할머니' */
+  counterparty: string;
+  /** 우리집 누구 몫인지 — 용돈 받은 아이, 축의금 낸 사람 */
+  personId: string;
+  memo: string;
+  createdAt: number;
+}
+
+/** 상대별 집계 — '김철수한테 얼마 냈더라?' 에 답하기 위한 것 */
+export interface CounterpartyTotal {
+  name: string;
+  received: number;
+  given: number;
+  net: number;       // received - given
+  count: number;
+  lastDate: DateKey;
+}
+
+export interface GiftSummary {
+  received: number;
+  given: number;
+  net: number;
+  count: number;
 }
 
 // ============================== 설정 ==============================
@@ -190,17 +327,22 @@ export interface MonthBudget {
 
 // ========================== 뷰 / 동기화 ==========================
 
-export type View = 'home' | 'add' | 'history' | 'top' | 'settings';
+/** 'top' 은 탭이 아니라 내역 탭 안의 보기다 (v17 — 탭을 5개로 줄였다) */
+export type View = 'home' | 'add' | 'history' | 'top' | 'gifts' | 'settings';
 
 /** 입력 화면이 지출을 받는지 수입을 받는지 */
-export type AddMode = 'expense' | 'income';
+/** 'gift' = 경조사·용돈. 입력 탭에서 적어도 경조사 장부에만 쌓이고 저금통 계산에는 안 들어간다 (v18) */
+export type AddMode = 'expense' | 'income' | 'gift';
 
 export type SyncStatus = 'off' | 'connecting' | 'live' | 'error';
 
-export type CollName = 'persons' | 'incomes' | 'fixedExpenses' | 'expenses';
+export type CollName =
+  | 'persons' | 'incomes' | 'fixedExpenses' | 'expenses' | 'gifts' | 'budgets';
 
 export type RemoteBatch =
   | { coll: 'persons'; records: Person[] }
   | { coll: 'incomes'; records: IncomeEntry[] }
   | { coll: 'fixedExpenses'; records: FixedExpense[] }
-  | { coll: 'expenses'; records: Expense[] };
+  | { coll: 'expenses'; records: Expense[] }
+  | { coll: 'gifts'; records: GiftEntry[] }
+  | { coll: 'budgets'; records: CategoryBudget[] };

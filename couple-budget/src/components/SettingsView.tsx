@@ -1,16 +1,21 @@
 import React, { useState } from 'react';
 import {
-  AppSettings, Expense, FixedExpense, IncomeEntry, MonthBudget, MonthKey,
-  Person, SyncSettings, SyncStatus,
+  AppSettings, CategoryBudget, Expense, FixedExpense, GiftEntry, IncomeEntry, MonthBudget,
+  MonthKey, Person, SyncSettings, SyncStatus,
 } from '../types';
 import { monthLabel } from '../utils/format';
 import { exportMonthToExcel } from '../utils/excelExport';
+import { WeeklyReport, weekRangeLabel } from '../utils/weekly';
 import MonthHeader from './MonthHeader';
 import IncomeCard from './IncomeCard';
 import FixedExpenseCard from './FixedExpenseCard';
 import PersonsCard from './PersonsCard';
 import SyncCard from './SyncCard';
 import ExchangeCard from './ExchangeCard';
+import VersionLine from './VersionLine';
+import CategoryBudgetCard from './CategoryBudgetCard';
+import WeeklyReportCard from './WeeklyReportCard';
+import RemindCard from './RemindCard';
 
 interface Props {
   month: MonthKey;
@@ -19,9 +24,14 @@ interface Props {
   incomes: IncomeEntry[];
   fixed: FixedExpense[];
   expenses: Expense[];
+  gifts: GiftEntry[];
+  budgets: CategoryBudget[];
+  onSetBudget: React.ComponentProps<typeof CategoryBudgetCard>['onSet'];
+  /** 언제나 열어볼 수 있는 주간 리포트 (오늘 기준) */
+  weeklyReport: WeeklyReport;
   syncStatus: SyncStatus;
   syncError: string;
-  counts: { persons: number; incomes: number; fixed: number; expenses: number };
+  counts: { persons: number; incomes: number; fixed: number; expenses: number; gifts: number };
   onPrev: () => void;
   onNext: () => void;
   onToday: () => void;
@@ -36,30 +46,36 @@ interface Props {
   onDeletePerson: (id: string) => void;
   onSetSync: (patch: Partial<SyncSettings>) => void;
   onImport: React.ComponentProps<typeof ExchangeCard>['onImport'];
+  ownerId?: string;
+  onSetOwner: (id: string) => void;
   onUploadAll: () => number;
   onClearLocal: () => void;
 }
 
 const cardStyle: React.CSSProperties = {
-  background: '#fff', borderRadius: 12, padding: 18,
-  boxShadow: '0 2px 8px rgba(0,0,0,0.06)',
+  background: '#fff', borderRadius: 20, padding: 18,
+  boxShadow: 'none',
 };
 
 export default function SettingsView(props: Props) {
   const {
-    month, budget, settings, persons, incomes, fixed, expenses, syncStatus, syncError, counts,
+    month, budget, settings, persons, incomes, fixed, expenses, gifts,
+    budgets, onSetBudget, weeklyReport,
+    syncStatus, syncError, counts,
     onPrev, onNext, onToday, onAddIncome, onEditIncome, onDeleteIncome, onCopyPrevIncome,
     onSaveFixed, onDeleteFixed,
     onSavePerson, onDeletePerson, onSetSync, onImport, onUploadAll, onClearLocal,
+    ownerId, onSetOwner,
   } = props;
 
   const [confirmClear, setConfirmClear] = useState(false);
   const [exporting, setExporting] = useState(false);
+  const [showWeekly, setShowWeekly] = useState(false);
 
   async function handleExport() {
     setExporting(true);
     try {
-      await exportMonthToExcel(month, budget, incomes, fixed, expenses, persons);
+      await exportMonthToExcel(month, budget, incomes, fixed, expenses, persons, gifts);
     } catch (e) {
       console.warn('Excel 내보내기 실패:', e);
     } finally {
@@ -100,6 +116,33 @@ export default function SettingsView(props: Props) {
           cardStyle={cardStyle}
         />
 
+        <CategoryBudgetCard
+          budgets={budgets}
+          onSet={onSetBudget}
+          cardStyle={cardStyle}
+        />
+
+        {/* 주간 리포트 — 홈에는 일·월요일에만 뜨지만 여기서는 언제든 */}
+        {showWeekly ? (
+          <WeeklyReportCard report={weeklyReport} />
+        ) : (
+          <button
+            onClick={() => setShowWeekly(true)}
+            style={{
+              ...cardStyle, cursor: 'pointer', border: 'none', textAlign: 'left',
+              display: 'flex', alignItems: 'center', justifyContent: 'space-between',
+            }}
+          >
+            <span>
+              <span style={{ fontSize: 15, fontWeight: 700, color: '#191F28' }}>📊 주간 리포트 보기</span>
+              <span style={{ display: 'block', fontSize: 12, color: '#8B95A1', marginTop: 3 }}>
+                {weekRangeLabel(weeklyReport)} · 카톡으로 공유할 수 있어요
+              </span>
+            </span>
+            <span style={{ color: '#B0B8C1', fontSize: 18 }}>›</span>
+          </button>
+        )}
+
         <PersonsCard
           persons={persons}
           incomes={incomes}
@@ -107,8 +150,13 @@ export default function SettingsView(props: Props) {
           expenses={expenses}
           onSave={onSavePerson}
           onDelete={onDeletePerson}
+          ownerId={ownerId}
+          onSetOwner={onSetOwner}
           cardStyle={cardStyle}
         />
+
+        {/* 이 폰에만 적용되는 설정이라 '이 폰은 누구 폰' 바로 아래에 둔다 (v24) */}
+        <RemindCard cardStyle={cardStyle} />
 
         <SyncCard
           sync={settings.sync}
@@ -125,14 +173,15 @@ export default function SettingsView(props: Props) {
           incomes={incomes}
           fixed={fixed}
           expenses={expenses}
+          gifts={gifts}
           onImport={onImport}
           cardStyle={cardStyle}
         />
 
         {/* 데이터 */}
         <div style={cardStyle}>
-          <h3 style={{ margin: '0 0 4px', fontSize: 15, color: '#333' }}>데이터</h3>
-          <p style={{ margin: '0 0 14px', fontSize: 12.5, color: '#95a5a6', lineHeight: 1.7 }}>
+          <h3 style={{ margin: '0 0 4px', fontSize: 15, color: '#191F28' }}>데이터</h3>
+          <p style={{ margin: '0 0 14px', fontSize: 12.5, color: '#8B95A1', lineHeight: 1.7 }}>
             동기화를 켜지 않으면 모든 기록은 이 브라우저에만 저장됩니다.
             브라우저 데이터를 지우면 함께 사라지니 가끔 Excel로 백업해 두세요.
           </p>
@@ -141,8 +190,8 @@ export default function SettingsView(props: Props) {
             onClick={handleExport}
             disabled={exporting}
             style={{
-              width: '100%', padding: 12, background: '#eafaf1', border: 'none', borderRadius: 10,
-              fontSize: 14, fontWeight: 600, color: '#27ae60', cursor: 'pointer',
+              width: '100%', padding: 12, background: '#E8F8F0', border: 'none', borderRadius: 14,
+              fontSize: 14, fontWeight: 600, color: '#12B76A', cursor: 'pointer',
             }}
           >
             {exporting ? '준비 중…' : `${monthLabel(month)} Excel 내보내기`}
@@ -160,10 +209,10 @@ export default function SettingsView(props: Props) {
             }}
             style={{
               width: '100%', marginTop: 9, padding: 12,
-              background: confirmClear ? '#fdedec' : 'none',
-              border: confirmClear ? 'none' : '1px solid #f0f0f0', borderRadius: 10,
+              background: confirmClear ? '#FFEEF0' : 'none',
+              border: confirmClear ? 'none' : '1px solid #F2F4F6', borderRadius: 14,
               fontSize: 12.5, fontWeight: confirmClear ? 700 : 400,
-              color: confirmClear ? '#e74c3c' : '#b0bec5', cursor: 'pointer',
+              color: confirmClear ? '#F04452' : '#B0B8C1', cursor: 'pointer',
             }}
           >
             {confirmClear
@@ -173,11 +222,12 @@ export default function SettingsView(props: Props) {
         </div>
 
         <div style={{
-          fontSize: 11, color: '#c5ced2', textAlign: 'center', lineHeight: 1.8, padding: '0 8px 8px',
+          fontSize: 11, color: '#B0B8C1', textAlign: 'center', lineHeight: 1.8, padding: '0 8px 8px',
         }}>
           하루 수입은 그 달의 실제 일수로 나눕니다.
           <br />같은 수입이라도 6월(30일)과 7월(31일)은 하루 금액이 조금 달라요.
         </div>
+        <VersionLine />
       </div>
     </>
   );

@@ -1,0 +1,144 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
+<meta name="theme-color" content="#14181c">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<link rel="manifest" href="manifest.json">
+<link rel="icon" href="icon.svg">
+<link rel="apple-touch-icon" href="icon.svg">
+<title>신의 마을</title>
+<link rel="stylesheet" href="style.css?v=8">
+</head>
+<body>
+<!-- 지도: 픽셀 캔버스 + HUD -->
+<section class="field">
+  <canvas id="field" aria-label="마을"></canvas>
+  <div id="labels" class="labels"></div>
+  <div class="hud hud-tl">
+    <div class="era"><span id="eraIc">🪨</span><b id="eraNm">석기 시대</b><small id="worldNo"></small></div>
+    <div id="resRow" class="res"></div>
+    <div id="cap" class="cap"></div>
+  </div>
+  <div class="hud hud-tr">
+    <div id="faith" class="pill faith">✨ 0</div>
+    <div id="popCnt" class="pill">👥 0/0</div>
+    <div id="happy" class="pill">🙂 50</div>
+    <canvas id="minimap" class="minimap" title="지도 — 탭하면 그곳으로"></canvas>
+    <button id="homeBtn" class="pill btnpill" type="button">🏠 우리 마을</button>
+  </div>
+  <div class="hud hud-r" style="top: 218px">
+    <div id="wishList" class="wishes"></div>
+  </div>
+  <div class="hud hud-bl">
+    <div id="techLine" class="techline"></div>
+    <div id="oracleLine" class="oracleline"></div>
+    <div id="watchLine" class="oracleline watchline"></div>
+    <div id="rpgLine" class="oracleline rpgline"></div>
+  </div>
+  <div class="hud hud-br">
+    <button id="battleBtn" class="pill btnpill battle" type="button" hidden>⚔️ 전투 보기</button>
+    <div class="hud-row"><button id="descendBtn" class="pill btnpill descend" type="button">⚡ 화신 정하기</button><button id="soundPill" class="pill btnpill" type="button" title="소리 켜기/끄기">🔊</button><button id="sleepBtn" class="pill btnpill" type="button">🌙 절전</button></div>
+  </div>
+  <!-- 화신 조작: 강림 중에만 보임. 왼쪽 조이스틱, 오른쪽 스킬·입장·승천 -->
+  <div id="rpgHud" hidden>
+    <div class="avbar"><b id="avLv">Lv.1</b><i><s id="avHpFill"></s></i><span id="avHp"></span></div>
+    <div id="joy" class="joy"><div id="joyKnob" class="joyknob"></div></div>
+    <div class="rpgbtns">
+      <button id="atkBtn" type="button" class="skbtn atk">⚔️<small>베기</small></button>
+      <button id="sk0" type="button" class="skbtn">⚡<small>번개 베기</small></button>
+      <button id="sk1" type="button" class="skbtn">💗<small>치유 파동</small></button>
+      <button id="dgBtn" type="button" class="skbtn dg" hidden>🕳️<small>입장</small></button>
+      <button id="ctrlOff" type="button" class="skbtn up">✋<small>조종 끄기</small></button>
+    </div>
+  </div>
+  <!-- 시민을 탭하면 뜨는 작은 팝업: 지금 하는 말 + 바로 할 수 있는 일 -->
+  <div id="needPop" class="needpop" hidden>
+    <div class="np-head"><b id="npName"></b><span id="npKind" class="sub"></span><button class="x" id="npClose" type="button">✕</button></div>
+    <div id="npTxt" class="np-txt"></div>
+    <div id="npOpts" class="np-opts"></div>
+    <div class="np-foot"><button type="button" data-np-more>👤 자세히</button><button type="button" id="npLeave">✋ 가만히 두기</button></div>
+  </div>
+</section>
+
+<!-- 신의 힘 -->
+<section class="powers">
+  <div class="powers-hint">👆 힘을 고르고 지도를 탭 · ❗ 붙은 시민을 탭하면 바로 들어주기 · 시민은 집어서 옮기기 · 빈 땅을 끌면 지도 이동</div>
+  <div id="powerBar" class="powerbar"></div>
+</section>
+
+<!-- 시민 수다 -->
+<section class="chat">
+  <div class="chat-tabs"><span class="on">마을 소식</span><span id="huntInfo"></span></div>
+  <div id="chatList" class="chat-list"></div>
+</section>
+
+<nav class="nav">
+  <button class="navbtn" data-panel="pop" type="button"><i>👥</i>시민</button>
+  <button class="navbtn" data-panel="bld" type="button"><i>🏘️</i>마을</button>
+  <button class="navbtn" data-panel="tech" type="button"><i>🔬</i>발견</button>
+  <button class="navbtn" data-panel="ach" type="button"><i>🏆</i>업적</button>
+  <button class="navbtn" data-panel="rpg" type="button"><i>⚔️</i>화신</button>
+  <button class="navbtn" data-panel="more" type="button"><i>⋯</i>더보기</button>
+</nav>
+
+<div id="panel" class="sheet" hidden>
+  <div class="sheet-bg" data-close></div>
+  <div class="sheet-body">
+    <div class="sheet-grab"></div>
+    <div class="sheet-title"><h2 id="panelTitle">시민</h2><button class="x" data-close type="button">✕</button></div>
+    <section id="tab-pop" class="pane"><div id="jobSummary" class="jobs"></div><div id="famList" class="fam"></div><div id="popList" class="list"></div></section>
+    <section id="tab-bld" class="pane"><p id="bldNext" class="hint"></p><p id="society" class="hint society"></p><div id="bldList" class="list"></div></section>
+    <section id="tab-tech" class="pane"><p class="hint">학자가 토템·모닥불·학당에서 지식📜을 쌓으면 차례로 발견합니다. 💡 영감을 내리면 빨라집니다.</p><div id="techList"></div></section>
+    <section id="tab-ach" class="pane"><h3>오늘의 과제</h3><div id="dailyList" class="daily"></div><h3>업적</h3><div id="achList" class="list"></div></section>
+    <section id="tab-rpg" class="pane"></section>
+    <section id="tab-more" class="pane">
+      <p id="moreInfo" class="hint"></p>
+      <div class="row"><button class="btn" id="soundBtn" type="button">🔊 소리</button><button class="btn primary" id="newWorldBtn" type="button" disabled>🌍 새 세계 열기</button></div>
+      <p class="hint">새 세계: 우주선을 완성하면 열 수 있습니다. 처음부터 다시 시작하지만 세계마다 모든 생산 +10%.</p>
+      <h3>신의 손 (치트·백업)</h3>
+      <div class="row"><button class="btn" id="godFaith" type="button">✨ +100</button><button class="btn" id="godKnow" type="button">📜 +500</button><button class="btn" id="godRes" type="button">자원 +300</button><button class="btn" id="godEra" type="button">시대 넘기기</button><button class="btn" id="godReveal" type="button">안개 걷기</button><button class="btn" id="godPop" type="button">시민 +5</button></div>
+      <label>오프라인 보상(%) <input id="godOff" type="number" min="0" max="100" step="5"></label>
+      <div class="row"><button class="btn" id="godExport" type="button">내보내기</button><button class="btn" id="godImport" type="button">가져오기</button><button class="btn danger" id="godReset" type="button">전부 초기화</button></div>
+      <textarea id="godData" rows="3" placeholder="저장 데이터(JSON)"></textarea>
+      <h3>기록</h3><div id="logList" class="log"></div>
+    </section>
+  </div>
+</div>
+
+<div id="oracleSheet" class="sheet" hidden>
+  <div class="sheet-bg" data-close></div>
+  <div class="sheet-body">
+    <div class="sheet-grab"></div>
+    <div class="sheet-title"><h2>📣 신탁</h2><button class="x" data-close type="button">✕</button></div>
+    <p class="hint">시민들에게 뜻을 전합니다. 한동안 그 일에 사람이 몰립니다. 아래에는 자원·믿음으로 명하는 <b>대역사</b>와 <b>군대 무장·축제</b>가 있습니다.</p>
+    <div id="oracleList" class="oracles"></div>
+  </div>
+</div>
+
+<div id="sheet" class="sheet" hidden>
+  <div class="sheet-bg" data-close></div>
+  <div class="sheet-body"><div class="sheet-grab"></div><div id="sheetContent"></div></div>
+</div>
+
+<div id="sleep" class="sleep" hidden>
+  <div class="sleep-clock" id="sleepClock">00:00</div>
+  <div class="sleep-stats" id="sleepStats"></div>
+  <div class="sleep-hint">🌙 절전 모드 — 마을은 계속 자랍니다 (보상 100%)<br>화면을 탭하면 돌아갑니다</div>
+</div>
+
+<div id="attend" class="modal" hidden>
+  <div class="modal-body"><h2>📅 출석</h2><p id="attendText"></p><div id="attendGrid" class="attgrid"></div><div class="row"><button class="btn primary" id="attendOk" type="button">받기</button><button class="btn" id="attendClose" type="button">닫기</button></div></div>
+</div>
+<div id="toast" class="toast" hidden></div>
+<div id="welcome" class="modal" hidden>
+  <div class="modal-body"><h2>🌅 돌아온 사이에</h2><p id="welcomeText"></p><button class="btn primary" id="welcomeOk" type="button">확인</button></div>
+</div>
+
+<script src="data.js?v=8"></script>
+<script src="app.js?v=8"></script>
+<script src="rpg.js?v=8"></script>
+</body>
+</html>

@@ -1,6 +1,7 @@
 import {
-  BudgetLevel, CategorySpend, DateKey, Expense, ExpenseCategory, FixedExpense,
-  IncomeEntry, MonthBudget, MonthKey, MonthPhase, Person, PersonSpend,
+  BUDGET_WARN_RATIO, BudgetLevel, BudgetStatusRow, CATEGORIES, CategoryBudget, CategorySpend,
+  DateKey, Expense, ExpenseCategory, FixedExpense, FrequentExpense, IncomeEntry, MonthBudget,
+  MonthKey, MonthPhase, Person, PersonSpend, RecurringCandidate,
 } from '../types';
 
 /**
@@ -88,8 +89,47 @@ export function monthFixed(fixed: FixedExpense[], month: MonthKey): number {
   return activeFixed(fixed, month).reduce((s, f) => s + num(f.amount), 0);
 }
 
+/** '이 날은 안 썼어요' 표시인지 (금액 0원, 목록·건수에서 뺀다) */
+export const isNoSpend = (e: Expense): boolean => e.noSpend === true;
+
+/** 그 달의 실제 지출. '안 쓴 날' 표시는 지출이 아니므로 뺀다 */
 export function monthExpenses(expenses: Expense[], month: MonthKey): Expense[] {
-  return expenses.filter(e => alive(e) && e.month === month);
+  return expenses.filter(e => alive(e) && e.month === month && !isNoSpend(e));
+}
+
+/** 그 달에 '안 썼어요'라고 표시한 날들의 기록 */
+export function noSpendMarks(expenses: Expense[], month: MonthKey): Expense[] {
+  return expenses.filter(e => alive(e) && e.month === month && isNoSpend(e));
+}
+
+/**
+ * 입력이 빠진 날 — 어제부터 거꾸로 **연달아** 아무 기록도 없는 날들 (오래된 날부터).
+ *
+ * 왜 필요한가: 안 적은 날은 '안 쓴 날'로 계산돼서, 빼먹을수록 여유돈이 실제보다 좋아 보인다.
+ *  · 오늘은 세지 않는다 — 하루가 아직 안 끝났다
+ *  · 이번 달 안에서만 본다 — 지난달은 이미 마감됐고, 지출은 보고 있는 달만 받아온다
+ *  · 이 가계부에 첫 기록을 남긴 날보다 앞은 세지 않는다 — 막 쓰기 시작한 사람을 다그치지 않는다
+ *  · '안 썼어요' 표시가 있는 날은 적은 날이다
+ */
+export function missingDays(expenses: Expense[], now: Date = new Date()): DateKey[] {
+  const recorded = new Set<DateKey>();
+  let first: DateKey | null = null;
+  for (const e of expenses) {
+    if (!alive(e)) continue;
+    recorded.add(e.date);
+    if (first === null || e.date < first) first = e.date;
+  }
+  if (first === null) return [];
+
+  const monthStart = `${thisMonth(now)}-01`;
+  const from = first > monthStart ? first : monthStart;
+  const out: DateKey[] = [];
+  for (let i = 1; i <= 31; i++) {
+    const d = daysAgoKey(now, i);
+    if (d < from || recorded.has(d)) break;
+    out.push(d);
+  }
+  return out.reverse();
 }
 
 /**
@@ -136,6 +176,168 @@ export function topExpenses(
       num(b.amount) - num(a.amount)
       || b.date.localeCompare(a.date)
       || b.createdAt - a.createdAt)
+    .slice(0, Math.max(0, limit));
+}
+
+// ======================= 카테고리별 월 상한 =======================
+
+/**
+ * 상한이 걸린 카테고리마다 이 달에 얼마나 썼는지.
+ *
+ * expensesOfMonth 는 이미 그 달로 걸러진 지출(monthExpenses 결과)을 받는다 —
+ * 어느 달인지는 호출자가 안다. 툼스톤은 여기서 한 번 더 거른다.
+ * 상한이 없는(없거나 0·삭제된) 카테고리는 아예 빼서, 아무것도 안 정했으면 빈 배열이다.
+ *
+ * 정렬: 많이 쓴 비율이 높은 순 — 급한 게 위로. 같으면 카테고리 고정 순서.
+ */
+export function budgetStatus(
+  expensesOfMonth: Expense[], budgets: CategoryBudget[],
+): BudgetStatusRow[] {
+  const spent = new Map<ExpenseCategory, number>();
+  for (const e of expensesOfMonth) {
+    if (!alive(e) || isNoSpend(e)) continue;
+    spent.set(e.category, (spent.get(e.category) ?? 0) + num(e.amount));
+  }
+
+  const order = (c: ExpenseCategory) => {
+    const i = CATEGORIES.indexOf(c);
+    return i < 0 ? CATEGORIES.length : i;
+  };
+
+  return budgets
+    .filter(b => alive(b) && num(b.monthlyLimit) > 0)
+    .map(b => {
+      const limit = num(b.monthlyLimit);
+      const used = spent.get(b.category) ?? 0;
+      return { category: b.category, spent: used, limit, ratio: used / limit };
+    })
+    .sort((a, b) => b.ratio - a.ratio || order(a.category) - order(b.category));
+}
+
+/**
+ * 지출 하나를 저장한 뒤 상한 경고를 띄울지.
+ *  · 'over' — 이번 저장으로 100% 를 넘었다
+ *  · 'warn' — 이번 저장으로 80% 를 넘었다
+ *  · null  — 선을 안 넘었거나, 이미 그 전에 넘어 있었다 (매번 잔소리하지 않는다)
+ */
+export function limitAlert(
+  spentBefore: number, spentAfter: number, limit: number,
+): 'over' | 'warn' | null {
+  if (!(limit > 0)) return null;
+  const before = spentBefore / limit;
+  const after = spentAfter / limit;
+  if (after >= 1 && before < 1) return 'over';
+  if (after >= BUDGET_WARN_RATIO && before < BUDGET_WARN_RATIO) return 'warn';
+  return null;
+}
+
+// ======================= 자주 쓰는 지출 =======================
+
+/** 오늘 기준 n일 전 날짜 */
+export function daysAgoKey(now: Date, days: number): DateKey {
+  const d = new Date(now.getFullYear(), now.getMonth(), now.getDate() - days);
+  return todayKey(d);
+}
+
+/**
+ * 최근 90일 동안 (카테고리·내용·금액) 이 똑같이 반복된 지출 — 원탭 입력 후보.
+ * 횟수 많은 순, 같으면 최근에 쓴 순. 내용 비교는 앞뒤 공백만 뗀다.
+ */
+export function frequentExpenses(
+  expenses: Expense[], now: Date = new Date(), limit = 5,
+): FrequentExpense[] {
+  const since = daysAgoKey(now, 90);
+  const until = todayKey(now);
+  const bucket = new Map<string, FrequentExpense>();
+
+  for (const e of expenses) {
+    if (!alive(e)) continue;
+    if (e.date < since || e.date > until) continue;
+    const amount = num(e.amount);
+    if (amount <= 0) continue;
+    const content = (e.content ?? '').trim();
+    const key = `${e.category}\u0000${content}\u0000${amount}`;
+    const cur = bucket.get(key);
+    if (!cur) {
+      bucket.set(key, {
+        category: e.category, content, amount, personId: e.personId,
+        count: 1, lastDate: e.date,
+      });
+    } else {
+      cur.count += 1;
+      if (e.date > cur.lastDate) { cur.lastDate = e.date; cur.personId = e.personId; }
+    }
+  }
+
+  return Array.from(bucket.values())
+    .sort((a, b) =>
+      b.count - a.count
+      || b.lastDate.localeCompare(a.lastDate)
+      || b.amount - a.amount)
+    .slice(0, Math.max(0, limit));
+}
+
+// ======================= 반복 지출 → 고정지출 제안 =======================
+
+/**
+ * 같은 내용·같은 금액이 **석 달 연속, 달마다 딱 한 번** 나온 지출 — 고정지출로 옮기자고 권할 후보.
+ *
+ *  · 이번 달까지 석 달(이번 달 포함) 또는 지난달까지 석 달 — 이번 달 치를 아직 안 적었어도 잡는다
+ *  · 한 달에 두 번 이상이면 뺀다 (매일 사는 커피는 고정지출이 아니다)
+ *  · 내용을 안 적은 지출(내용 = 카테고리 이름)은 뺀다 — 서로 다른 지출이 우연히 겹친 것일 수 있다
+ *  · 같은 이름·금액의 고정지출이 이미 있으면 뺀다
+ * 금액 큰 순으로 limit 건.
+ */
+export function recurringCandidates(
+  expenses: Expense[], fixed: FixedExpense[], now: Date = new Date(), limit = 3,
+): RecurringCandidate[] {
+  const cur = thisMonth(now);
+  const oldest = addMonths(cur, -3);
+  const bucket = new Map<string, {
+    perMonth: Map<MonthKey, number>; last: Expense;
+  }>();
+
+  for (const e of expenses) {
+    if (!alive(e) || isNoSpend(e)) continue;
+    if (e.month < oldest || e.month > cur) continue;
+    const amount = num(e.amount);
+    const content = (e.content ?? '').trim();
+    if (amount <= 0 || !content || content === e.category) continue;
+    const key = `${content}\u0000${amount}`;
+    const b = bucket.get(key) ?? { perMonth: new Map<MonthKey, number>(), last: e };
+    b.perMonth.set(e.month, (b.perMonth.get(e.month) ?? 0) + 1);
+    if (e.date >= b.last.date) b.last = e;
+    bucket.set(key, b);
+  }
+
+  const out: RecurringCandidate[] = [];
+  bucket.forEach((b, key) => {
+    const run = (end: MonthKey): MonthKey[] | null => {
+      const months = [addMonths(end, -2), addMonths(end, -1), end];
+      return months.every(m => b.perMonth.get(m) === 1) ? months : null;
+    };
+    const months = run(cur) ?? run(addMonths(cur, -1));
+    if (!months) return;
+    // 그 석 달 밖(더 최근 달)에 두 번 이상 적은 달이 있으면 반복 패턴이 깨진 것
+    if ((b.perMonth.get(cur) ?? 0) > 1) return;
+
+    const content = (b.last.content ?? '').trim();
+    const amount = num(b.last.amount);
+    const already = fixed.some(f =>
+      alive(f) && f.name.trim() === content && num(f.amount) === amount
+      && (!f.endMonth || f.endMonth >= cur));
+    if (already) return;
+
+    const lastMonth = (b.perMonth.get(cur) ?? 0) > 0 ? cur : months[months.length - 1];
+    out.push({
+      key, content, amount,
+      category: b.last.category, personId: b.last.personId,
+      months, startMonth: addMonths(lastMonth, 1),
+    });
+  });
+
+  return out
+    .sort((a, b) => b.amount - a.amount || a.content.localeCompare(b.content))
     .slice(0, Math.max(0, limit));
 }
 
@@ -236,15 +438,15 @@ export function computeMonthBudget(input: {
 
 /** 저금통 · 금액 표시 색 */
 export const LEVEL_COLOR: Record<BudgetLevel, string> = {
-  noIncome: '#bdc3c7',
-  여유: '#27ae60',
-  주의: '#f39c12',
-  초과: '#e74c3c',
+  noIncome: '#B0B8C1',
+  여유: '#12B76A',
+  주의: '#F59F00',
+  초과: '#F04452',
 };
 
 export const LEVEL_LABEL: Record<BudgetLevel, string> = {
   noIncome: '수입을 입력해주세요',
-  여유: '😄 여유 있어요',
-  주의: '😬 거의 다 썼어요',
-  초과: '😥 예산을 넘었어요',
+  여유: '여유 있어요',
+  주의: '거의 다 썼어요',
+  초과: '예산을 넘었어요',
 };

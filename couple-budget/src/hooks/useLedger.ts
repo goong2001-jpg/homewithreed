@@ -1,13 +1,16 @@
 import { Dispatch, SetStateAction, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
-  CollName, DEFAULT_PERSONS, Expense, ExpenseCategory, FixedExpense, IncomeEntry,
-  MonthKey, Person, RemoteBatch, Syncable, SyncSettings,
+  CategoryBudget, CollName, DEFAULT_PERSONS, Expense, ExpenseCategory, FixedExpense,
+  GiftDirection, GiftEntry, GiftKind, IncomeEntry, MonthKey, Person, RemoteBatch, Syncable,
+  NO_SPEND_CONTENT, SyncSettings, budgetIdOf,
 } from '../types';
-import { KEYS, load, save } from '../utils/storage';
-import { mergeById } from '../utils/merge';
+import { KEYS, load, remove, save } from '../utils/storage';
+import { localWinners, mergeById } from '../utils/merge';
 import { Backup } from '../utils/backup';
 import { addMonths, monthIncome, monthOf } from '../utils/budget';
 import { newId } from '../utils/id';
+import { markActivity } from '../utils/remind';
+import { ensureSharedPerson } from '../utils/persons';
 import { useSync } from './useSync';
 
 /**
@@ -28,7 +31,12 @@ import { useSync } from './useSync';
  */
 function loadPersons(): Person[] {
   const saved = load<Person[]>(KEYS.persons, []);
-  if (saved.length) return saved;
+  if (saved.length) {
+    // '가족 공통'(v26)이 없던 폰이면 한 번 붙여 둔다 (지운 적이 있으면 그대로 둔다)
+    const withShared = ensureSharedPerson(saved);
+    if (withShared !== saved) save(KEYS.persons, withShared);
+    return withShared;
+  }
 
   const legacy = load<{ persons?: Person[] }>(KEYS.settings, {});
   const base = legacy.persons?.length ? legacy.persons : DEFAULT_PERSONS;
@@ -37,8 +45,9 @@ function loadPersons(): Person[] {
     createdAt: typeof p.createdAt === 'number' ? p.createdAt : 0,
     updatedAt: typeof p.updatedAt === 'number' ? p.updatedAt : 0,
   }));
-  save(KEYS.persons, migrated);
-  return migrated;
+  const withShared = ensureSharedPerson(migrated);
+  save(KEYS.persons, withShared);
+  return withShared;
 }
 
 export function useLedger(sync: SyncSettings, month: MonthKey) {
@@ -46,42 +55,84 @@ export function useLedger(sync: SyncSettings, month: MonthKey) {
   const [incomes, setIncomes] = useState<IncomeEntry[]>(() => load(KEYS.incomes, []));
   const [fixed, setFixed] = useState<FixedExpense[]>(() => load(KEYS.fixedExpenses, []));
   const [expenses, setExpenses] = useState<Expense[]>(() => load(KEYS.expenses, []));
+  const [gifts, setGifts] = useState<GiftEntry[]>(() => load(KEYS.gifts, []));
+  const [budgets, setBudgets] = useState<CategoryBudget[]>(() => load(KEYS.budgets, []));
+
+  /**
+   * 스냅샷 병합에서 로컬이 이긴 레코드 — 렌더가 끝난 뒤 서버로 되밀어 올린다.
+   *
+   * 왜 되밀어 올리나: push 는 setDoc 이라 서버가 updatedAt 을 비교하지 않는다.
+   * 오프라인에서 묵힌 낡은 수정이 나중에 올라와 상대 폰의 최신 기록을 덮어쓰면,
+   * 이 기기는 mergeById 로 제 최신본을 지키지만 서버는 낡은 채로 남는다.
+   * 그 최신본을 다시 올려야 서버와 상대 폰도 같은 값으로 수렴한다.
+   *
+   * 왜 업데이터 안에서 바로 push 하지 않나: StrictMode 가 업데이터를 두 번 돌린다.
+   * 승자는 Map 에 모아두고(두 번 넣어도 하나) 렌더 뒤 effect 에서 한 번만 올린다.
+   */
+  const pendingPushRef = useRef(new Map<string, { coll: CollName; rec: Syncable }>());
+  /**
+   * 되밀어 올린 (컬렉션·id·updatedAt) 묶음. 같은 판본은 한 번만 올린다 —
+   * 서버가 그 쓰기를 거부하면(보안 규칙 등) 스냅샷이 원격값으로 되돌아오고,
+   * 그때마다 다시 올리면 끝없는 핑퐁이 되기 때문이다.
+   */
+  const pushedBackRef = useRef(new Set<string>());
+
+  /** 들어온 레코드를 id 기준으로 합치고, 로컬이 이긴 것은 되밀어 올릴 목록에 적는다 */
+  const mergeIn = useCallback(<T extends Syncable>(
+    coll: CollName,
+    storageKey: string,
+    setter: Dispatch<SetStateAction<T[]>>,
+    incoming: T[],
+  ) => {
+    setter(prev => {
+      for (const w of localWinners(prev, incoming)) {
+        pendingPushRef.current.set(`${coll}:${w.id}`, { coll, rec: w });
+      }
+      const next = mergeById(prev, incoming);
+      save(storageKey, next);
+      return next;
+    });
+  }, []);
 
   /** 클라우드에서 온 스냅샷을 로컬과 합친다 (id 기준 last-write-wins) */
   const onBatch = useCallback((batch: RemoteBatch) => {
     switch (batch.coll) {
       case 'persons':
-        setPersons(prev => {
-          const next = mergeById(prev, batch.records);
-          save(KEYS.persons, next);
-          return next;
-        });
+        mergeIn('persons', KEYS.persons, setPersons, batch.records);
         break;
       case 'incomes':
-        setIncomes(prev => {
-          const next = mergeById(prev, batch.records);
-          save(KEYS.incomes, next);
-          return next;
-        });
+        mergeIn('incomes', KEYS.incomes, setIncomes, batch.records);
         break;
       case 'fixedExpenses':
-        setFixed(prev => {
-          const next = mergeById(prev, batch.records);
-          save(KEYS.fixedExpenses, next);
-          return next;
-        });
+        mergeIn('fixedExpenses', KEYS.fixedExpenses, setFixed, batch.records);
         break;
       case 'expenses':
-        setExpenses(prev => {
-          const next = mergeById(prev, batch.records);
-          save(KEYS.expenses, next);
-          return next;
-        });
+        mergeIn('expenses', KEYS.expenses, setExpenses, batch.records);
+        break;
+      case 'gifts':
+        mergeIn('gifts', KEYS.gifts, setGifts, batch.records);
+        break;
+      case 'budgets':
+        mergeIn('budgets', KEYS.budgets, setBudgets, batch.records);
         break;
     }
-  }, []);
+  }, [mergeIn]);
 
   const { status, error, push, fetchAllExpenses, isLive } = useSync({ sync, month, onBatch });
+
+  // 병합에서 로컬이 이긴 레코드를 서버로 되밀어 올린다 (mergeIn 주석 참고).
+  // 의존성 없이 매 렌더 뒤에 돌지만, 목록이 비어 있으면 아무 일도 하지 않는다.
+  useEffect(() => {
+    const pending = pendingPushRef.current;
+    if (!pending.size) return;
+    pending.forEach(({ coll, rec }) => {
+      const key = `${coll}:${rec.id}:${rec.updatedAt}`;
+      if (pushedBackRef.current.has(key)) return;
+      pushedBackRef.current.add(key);
+      push(coll, rec);
+    });
+    pending.clear();
+  });
 
   /** 로컬에 저장(수정이면 교체, 아니면 추가)하고 클라우드로 던진다 */
   const commit = useCallback(<T extends Syncable>(
@@ -99,24 +150,32 @@ export function useLedger(sync: SyncSettings, month: MonthKey) {
       return next;
     });
     push(coll, rec);
+    // '기록 없을 때 알림'(v24)의 기준 시각. 여기는 이 폰에서 직접 적은 것만 지나간다 —
+    // 상대 폰에서 넘어온 기록은 mergeIn 으로 들어와서 세지 않는다
+    if (coll === 'expenses' || coll === 'incomes' || coll === 'gifts') markActivity();
   }, [push]);
 
-  /** 삭제는 툼스톤으로 표시한다 — 이유는 utils/merge.ts 주석 참고 */
+  /**
+   * 삭제는 툼스톤으로 표시한다 — 이유는 utils/merge.ts 주석 참고.
+   * 툼스톤은 commit 처럼 업데이터 '밖에서' 만들고 올린다 —
+   * 안에서 push 하면 StrictMode 가 업데이터를 두 번 돌려 두 번 올라간다.
+   */
   const softDelete = useCallback(<T extends Syncable>(
     coll: CollName,
     storageKey: string,
     setter: Dispatch<SetStateAction<T[]>>,
+    list: T[],
     id: string,
   ) => {
+    const target = list.find(r => r.id === id);
+    if (!target) return;
+    const tomb = { ...target, deleted: true, updatedAt: Date.now() };
     setter(prev => {
-      const target = prev.find(r => r.id === id);
-      if (!target) return prev;
-      const tomb = { ...target, deleted: true, updatedAt: Date.now() };
       const next = prev.map(r => (r.id === id ? tomb : r));
       save(storageKey, next);
-      push(coll, tomb);
       return next;
     });
+    push(coll, tomb);
   }, [push]);
 
   // ------------------------------- 사람 -------------------------------
@@ -138,8 +197,8 @@ export function useLedger(sync: SyncSettings, month: MonthKey) {
   }, [persons, commit]);
 
   const deletePerson = useCallback(
-    (id: string) => softDelete('persons', KEYS.persons, setPersons, id),
-    [softDelete],
+    (id: string) => softDelete('persons', KEYS.persons, setPersons, persons, id),
+    [persons, softDelete],
   );
 
   // ------------------------------- 수입 -------------------------------
@@ -163,8 +222,8 @@ export function useLedger(sync: SyncSettings, month: MonthKey) {
   }, [incomes, commit]);
 
   const deleteIncome = useCallback(
-    (id: string) => softDelete('incomes', KEYS.incomes, setIncomes, id),
-    [softDelete],
+    (id: string) => softDelete('incomes', KEYS.incomes, setIncomes, incomes, id),
+    [incomes, softDelete],
   );
 
   // ----------------------------- 고정지출 -----------------------------
@@ -189,8 +248,8 @@ export function useLedger(sync: SyncSettings, month: MonthKey) {
   }, [fixed, commit]);
 
   const deleteFixed = useCallback(
-    (id: string) => softDelete('fixedExpenses', KEYS.fixedExpenses, setFixed, id),
-    [softDelete],
+    (id: string) => softDelete('fixedExpenses', KEYS.fixedExpenses, setFixed, fixed, id),
+    [fixed, softDelete],
   );
 
   // ----------------------------- 변동지출 -----------------------------
@@ -198,6 +257,8 @@ export function useLedger(sync: SyncSettings, month: MonthKey) {
   const saveExpense = useCallback((input: {
     id?: string; date: string; amount: number;
     category: ExpenseCategory; content: string; personId: string;
+    /** '이 날은 안 썼어요' 표시 (금액 0원) */
+    noSpend?: boolean;
   }) => {
     const now = Date.now();
     const existing = input.id ? expenses.find(e => e.id === input.id) : undefined;
@@ -212,14 +273,86 @@ export function useLedger(sync: SyncSettings, month: MonthKey) {
       // 금액·메모를 고쳐도 목록에서 자리가 바뀌지 않도록 처음 만든 시각을 지킨다
       createdAt: existing?.createdAt ?? now,
       updatedAt: now,
+      // 필드가 없는 게 기본이다 — 보통 지출에는 아예 넣지 않는다
+      ...(input.noSpend ? { noSpend: true } : {}),
     };
     commit('expenses', KEYS.expenses, setExpenses, rec);
   }, [expenses, commit]);
 
+  /**
+   * 입력이 빠진 날들을 한 번에 '안 썼어요'로 표시한다.
+   * 그날 이미 기록(지출이든 표시든)이 있으면 건너뛴다 — 같은 날에 표시가 두 개 쌓이지 않게.
+   */
+  const markNoSpend = useCallback((dates: string[], personId: string) => {
+    const taken = new Set(expenses.filter(e => !e.deleted).map(e => e.date));
+    dates.filter(d => !taken.has(d)).forEach((date, i) => {
+      const now = Date.now();
+      commit<Expense>('expenses', KEYS.expenses, setExpenses, {
+        id: newId(), date, month: monthOf(date), amount: 0,
+        category: '기타', content: NO_SPEND_CONTENT, personId,
+        createdAt: now + i, updatedAt: now, noSpend: true,
+      });
+    });
+  }, [expenses, commit]);
+
   const deleteExpense = useCallback(
-    (id: string) => softDelete('expenses', KEYS.expenses, setExpenses, id),
-    [softDelete],
+    (id: string) => softDelete('expenses', KEYS.expenses, setExpenses, expenses, id),
+    [expenses, softDelete],
   );
+
+  // -------------------------- 경조사 · 용돈 --------------------------
+  // 저금통 계산에는 들어가지 않는다 (types/index.ts GiftEntry 주석 참고)
+
+  const saveGift = useCallback((input: {
+    id?: string; date: string; direction: GiftDirection; amount: number;
+    kind: GiftKind; counterparty: string; personId: string; memo: string;
+  }) => {
+    const now = Date.now();
+    const existing = input.id ? gifts.find(g => g.id === input.id) : undefined;
+    const rec: GiftEntry = {
+      id: input.id ?? newId(),
+      date: input.date,
+      month: monthOf(input.date),
+      direction: input.direction,
+      amount: input.amount,
+      kind: input.kind,
+      counterparty: input.counterparty,
+      personId: input.personId,
+      memo: input.memo,
+      createdAt: existing?.createdAt ?? now,
+      updatedAt: now,
+    };
+    commit('gifts', KEYS.gifts, setGifts, rec);
+  }, [gifts, commit]);
+
+  const deleteGift = useCallback(
+    (id: string) => softDelete('gifts', KEYS.gifts, setGifts, gifts, id),
+    [gifts, softDelete],
+  );
+
+  // -------------------------- 카테고리별 월 상한 --------------------------
+
+  /**
+   * 카테고리 하나의 월 상한을 정한다. 0 이하(빈 칸)는 '상한 없음' = 툼스톤.
+   * id 가 카테고리에서 정해지므로(budgetIdOf) 같은 카테고리에 두 건이 생기지 않는다.
+   */
+  const setCategoryBudget = useCallback((category: ExpenseCategory, monthlyLimit: number) => {
+    const id = budgetIdOf(category);
+    const existing = budgets.find(b => b.id === id);
+    const limit = Math.max(0, Math.round(monthlyLimit));
+
+    if (limit <= 0) {
+      // 없던 상한을 지우는 건 아무 일도 아니다 — 툼스톤을 괜히 만들지 않는다
+      if (!existing || existing.deleted) return;
+      softDelete('budgets', KEYS.budgets, setBudgets, budgets, id);
+      return;
+    }
+    if (existing && !existing.deleted && existing.monthlyLimit === limit) return;
+
+    // 툼스톤이던 카테고리에 다시 상한을 넣으면 deleted 없는 새 레코드로 되살린다
+    const rec: CategoryBudget = { id, category, monthlyLimit: limit, updatedAt: Date.now() };
+    commit('budgets', KEYS.budgets, setBudgets, rec);
+  }, [budgets, commit, softDelete]);
 
   /**
    * 지난달 수입을 이 달로 그대로 가져온다.
@@ -290,8 +423,10 @@ export function useLedger(sync: SyncSettings, month: MonthKey) {
       incomes: apply('incomes', KEYS.incomes, setIncomes, incomes, backup.incomes),
       fixed: apply('fixedExpenses', KEYS.fixedExpenses, setFixed, fixed, backup.fixedExpenses),
       expenses: apply('expenses', KEYS.expenses, setExpenses, expenses, backup.expenses),
+      gifts: apply('gifts', KEYS.gifts, setGifts, gifts, backup.gifts),
+      budgets: apply('budgets', KEYS.budgets, setBudgets, budgets, backup.budgets),
     };
-  }, [persons, incomes, fixed, expenses, push]);
+  }, [persons, incomes, fixed, expenses, gifts, budgets, push]);
 
   // -------------------------- 클라우드 보조작업 --------------------------
 
@@ -302,8 +437,10 @@ export function useLedger(sync: SyncSettings, month: MonthKey) {
     for (const r of incomes) { push('incomes', r); n++; }
     for (const r of fixed) { push('fixedExpenses', r); n++; }
     for (const r of expenses) { push('expenses', r); n++; }
+    for (const r of gifts) { push('gifts', r); n++; }
+    for (const r of budgets) { push('budgets', r); n++; }
     return n;
-  }, [persons, incomes, fixed, expenses, push]);
+  }, [persons, incomes, fixed, expenses, gifts, budgets, push]);
 
   /**
    * 연결된 뒤 이 기기의 기존 기록을 방에 딱 한 번 올린다.
@@ -337,18 +474,22 @@ export function useLedger(sync: SyncSettings, month: MonthKey) {
   const pullAllExpenses = useCallback(async (): Promise<number> => {
     const remote = await fetchAllExpenses();
     if (!remote.length) return 0;
-    setExpenses(prev => {
-      const next = mergeById(prev, remote);
-      save(KEYS.expenses, next);
-      return next;
-    });
+    mergeIn('expenses', KEYS.expenses, setExpenses, remote);
     return remote.length;
-  }, [fetchAllExpenses]);
+  }, [fetchAllExpenses, mergeIn]);
 
-  /** 이 기기의 모든 기록을 지운다 (클라우드는 건드리지 않는다) */
+  /**
+   * 이 기기의 모든 기록을 지운다 (클라우드는 건드리지 않는다).
+   * 사람 목록은 기본값으로 되돌리고, '이 방에 이미 올렸다' 표시도 지운다 —
+   * 안 지우면 같은 방에 다시 연결했을 때 기록이 다시 올라가지 않는다.
+   */
   const clearLocal = useCallback(() => {
-    setIncomes([]); setFixed([]); setExpenses([]);
-    save(KEYS.incomes, []); save(KEYS.fixedExpenses, []); save(KEYS.expenses, []);
+    setIncomes([]); setFixed([]); setExpenses([]); setGifts([]); setBudgets([]);
+    save(KEYS.incomes, []); save(KEYS.fixedExpenses, []);
+    save(KEYS.expenses, []); save(KEYS.gifts, []); save(KEYS.budgets, []);
+    remove(KEYS.persons);
+    setPersons(loadPersons());
+    remove(KEYS.seeded);
   }, []);
 
   const counts = useMemo(
@@ -357,16 +498,20 @@ export function useLedger(sync: SyncSettings, month: MonthKey) {
       incomes: incomes.filter(r => !r.deleted).length,
       fixed: fixed.filter(r => !r.deleted).length,
       expenses: expenses.filter(r => !r.deleted).length,
+      gifts: gifts.filter(r => !r.deleted).length,
+      budgets: budgets.filter(r => !r.deleted).length,
     }),
-    [persons, incomes, fixed, expenses],
+    [persons, incomes, fixed, expenses, gifts, budgets],
   );
 
   return {
-    persons, incomes, fixed, expenses,
+    persons, incomes, fixed, expenses, gifts, budgets,
+    setCategoryBudget,
     savePerson, deletePerson,
     saveIncome, deleteIncome,
     saveFixed, deleteFixed,
-    saveExpense, deleteExpense,
+    saveExpense, deleteExpense, markNoSpend,
+    saveGift, deleteGift,
     copyIncomeFromPrevMonth,
     /** 지난달에 등록된 수입 합계 — 이 달이 비었을 때 '지난달과 같이' 버튼에 쓴다 */
     prevMonthIncome: monthIncome(incomes, addMonths(month, -1)),

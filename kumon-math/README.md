@@ -1,46 +1,190 @@
-# Getting Started with Create React App
+# 영어 단어 (kumon-math)
 
-This project was bootstrapped with [Create React App](https://github.com/facebook/create-react-app).
+7살 아이가 **하루 10분**, 파닉스 순서대로 영어 단어를 배우는 앱입니다.
+단어 카드를 보고 → 3문제 퀴즈를 풀고 → 배운 단어로 놀이터에서 놉니다.
+맞힐 때마다 별(⭐)을 모아 요정 아바타를 꾸미고, 묶음을 끝내면 쿠폰(🎟️)을 뽑습니다.
+퀴즈 3문제를 한 번에 다 맞히면 2장, 틀렸다가 다시 맞히면 1장입니다 (하루에 8번까지 뽑을 수 있어 최대 16장, `src/hooks/useWordProgress.ts` 의 `COUPONS_FOR_PERFECT`, `MAX_COUPON_ROUNDS_PER_DAY`).
 
-## Available Scripts
+안드로이드 크롬에서 열고 메뉴의 **"홈 화면에 추가"**를 누르면 앱처럼 전체화면으로 실행됩니다.
 
-In the project directory, you can run:
+배포 주소: `https://<계정>.github.io/homewithreed/`
 
-### `npm start`
+---
 
-Runs the app in the development mode.\
-Open [http://localhost:3000](http://localhost:3000) to view it in the browser.
+## 화면
 
-The page will reload if you make edits.\
-You will also see any lint errors in the console.
+| 탭 | 하는 일 |
+|---|---|
+| 📖 **영어** (기본, 영어 단어) | 오늘의 영어 30분 카드 · 오늘의 소리(파닉스 단계) · 단어 카드 10개 → 퀴즈 3문제 → 쿠폰 뽑기 · 상점·쿠폰 지갑 |
+| 🈶 **한자** | 대한검정회 8급 30자 — 그림 이야기(그림 → 선 → 글자) · 따라 쓰기 · 시험 유형 문제 · 한자 카드 · 모의고사 |
+| 📚 **책장** | 배운 소리로 읽는 이야기책 14권 — 듣기 → 소리 내어 읽기(녹음) → 내 목소리 듣기 · 오늘은 듣기만 · 내 문장 노트 |
+| 🎮 **놀이터** | 배운 단어로 하는 놀이 11가지 (아래 "놀이터 놀이") |
+| 🧮 수학놀이 · 🔤 알파벳 | 코드는 남아 있지만 숨겨 둔 탭 (`src/App.tsx` 의 `SHOW_MATH`, `SHOW_ALPHABET` 를 `true` 로 바꾸면 다시 나타남) |
 
-### `npm test`
+놀이터와 숨긴 탭은 처음 누를 때 따로 내려받습니다(`React.lazy`). 첫 화면은 영어 단어 탭만 싣습니다.
 
-Launches the test runner in the interactive watch mode.\
-See the section about [running tests](https://facebook.github.io/create-react-app/docs/running-tests) for more information.
+## 오늘의 영어 30분
 
-### `npm run build`
+참고: "학습은 짧게, 훈련은 길게 — 매일 30분" (롱테일 교육 연구소 영상 정리, 구글 드라이브 "영어교육." 문서).
 
-Builds the app for production to the `build` folder.\
-It correctly bundles React in production mode and optimizes the build for the best performance.
+- 단어 화면 맨 위 동그라미가 **오늘 영어 시간 / 30분**입니다. 30분을 채우면 색종이 축하 화면이 하루 한 번 뜨고 별 10개를 줍니다.
+- **앱 시간**은 자동으로 쌓입니다. 화면을 만지거나 요정이 읽어 주는 동안만 세고, 90초 넘게 아무것도 안 하면 멈춥니다 (`src/words/studyTime.ts`).
+- **앱 밖 시간**(그림책 읽어주기 +10분, 영어 영상 +15분, 노래·오디오 +10분, 그 밖에 +5분)은 "👪 앱 밖 영어 시간 더하기 🔒"에서 엄마·아빠 확인 뒤 더합니다.
+- 아래 네 줄은 30분을 쓰는 **추천 순서**입니다: 단어 카드 10개 → 퀴즈 3개 → 책 1권 소리 내어 읽기 → 놀이터 1판 (`src/words/missions.ts`). 체크만 붙고, "오늘 끝"은 30분 기준입니다.
 
-The build is minified and the filenames include the hashes.\
-Your app is ready to be deployed!
+## 📚 구름이 책장 (디코더블 리더)
 
-See the section about [deployment](https://facebook.github.io/create-react-app/docs/deployment) for more information.
+- 소리 단계마다 한 권씩, 그 단계까지 배운 소리와 외워서 읽는 단어(the, is, and …)만으로 쓴 4~6쪽 이야기책 14권 (`src/words/books.ts`).
+  `books.test.ts` 가 모든 낱말이 그 단계에서 읽을 수 있는지 확인합니다. 1권은 첫 단계에서 읽게 t·p 소리까지 씁니다.
+- 지금 배우는 단계까지의 책이 열립니다. 글에서 그 단계의 새 소리 글자는 주황색, 외워서 읽는 단어는 점선 밑줄, 낱말을 누르면 읽어 줍니다.
+- 한 권을 3단계로 읽습니다 (`src/components/BookReader.tsx`):
+  ① 요정이 읽어 주는 걸 들으며 따라가기(읽는 낱말에 형광펜) → ② 소리 내어 읽기(쪽마다 녹음) → ③ 녹음한 내 목소리 듣기.
+  마이크를 쓸 수 없으면 녹음 없이 "다 읽었어요"로 넘어갑니다.
+- 끝까지 읽으면 별 3개 + **쿠폰 1장(하루 2장까지, 단어 퀴즈 쿠폰과 따로)**, 책에 ☆ 하나 (3번 읽으면 ⭐⭐⭐).
+- 다 읽으면 마음에 드는 문장을 하나 골라 **📒 내 문장 노트**에 적습니다 (가벼운 아웃풋).
+- **🎧 오늘은 듣기만**: 하기 싫은 날, 열린 책을 요정이 처음부터 차례로 읽어 줍니다. 듣는 시간도 30분에 들어갑니다.
+- 녹음은 이 기기(IndexedDB)에만 저장하고, 책마다 처음 녹음 + 최근 3개만 남깁니다 (`src/words/voice.ts`). 기록 백업에는 들어가지 않습니다.
 
-### `npm run eject`
+## 간격 반복 (라이트너 상자)
 
-**Note: this is a one-way operation. Once you `eject`, you can’t go back!**
+단어마다 **상자 번호(0~4)** 와 **다음에 볼 날짜**가 있습니다 (`src/words/srs.ts`).
 
-If you aren’t satisfied with the build tool and configuration choices, you can `eject` at any time. This command will remove the single build dependency from your project.
+- 카드를 처음 보면 1번 상자(내일 복습). 퀴즈에서 맞히면 한 칸 위로 — 다음 복습은 0·1·3·7·14일 뒤.
+- 틀리면 0번 상자로 떨어져 **오늘** 다시 봅니다. 4번 상자에 오르면 "완전히 익힌" 단어입니다.
+- 오늘의 단어 10개 = 오늘의 소리 두 개에서 새 단어 8개 + **복습 2개**.
+  복습 자리는 오답 노트 단어 → 복습 차례가 된 단어(낮은 상자·오래된 순) → 지난 단계 단어 순으로 채웁니다.
+  복습은 **이미 배운 단계의 단어만** 꺼내므로 파닉스 진도 순서는 그대로입니다 (`src/words/dailySet.ts` 의 `reviewForDay`).
+- 화면 제목 아래 "복습 N · 새 단어 M"이 오늘 단어의 구성을 알려 줍니다.
+- 예전 저장 데이터는 처음 열 때 자동으로 옮깁니다 (맞힌 단어 → 2번, 틀린 단어 → 0번, 보기만 한 단어 → 1번).
 
-Instead, it will copy all the configuration files and the transitive dependencies (webpack, Babel, ESLint, etc) right into your project so you have full control over them. All of the commands except `eject` will still work, but they will point to the copied scripts so you can tweak them. At this point you’re on your own.
+## 연속 학습 스트릭 + 프리즈
 
-You don’t have to ever use `eject`. The curated feature set is suitable for small and middle deployments, and you shouldn’t feel obligated to use this feature. However we understand that this tool wouldn’t be useful if you couldn’t customize it when you are ready for it.
+- 하루에 미션 진행이나 퀴즈 답이 하나라도 있으면 그날은 공부한 날. 이어지면 "🔥 5일 연속"이 오릅니다.
+- **🧊 프리즈**는 한 주(월요일 시작)에 하나씩 받고 최대 2개까지 모읍니다.
+  딱 하루 건너뛰었을 때 프리즈가 있으면 자동으로 하나 써서 스트릭을 지킵니다. 이틀 넘게 쉬면 0으로.
+- 규칙은 `src/words/streak.ts` (`updateStreak`), 화면은 단어 탭 머리의 별 옆 배지.
 
-## Learn More
+## 요정의 기억
 
-You can learn more in the [Create React App documentation](https://facebook.github.io/create-react-app/docs/getting-started).
+단어 카드의 요정 말풍선이 아이의 기록을 보고 한마디 합니다 (`src/words/fairy.ts`, 무작위 없음).
 
-To learn React, check out the [React documentation](https://reactjs.org/).
+- "어제 틀린 cat, 오늘은 맞췄네! 👏" — 어제 틀린 단어를 오늘 맞혔을 때
+- "dog는 이제 완전 네 거야! 💎" — 4번 상자에 오른 단어
+- "🔥 5일 연속 공부! 정말 대단해!" — 3·5·7·10·14·21·30·50·100일
+- "어제 8개 배웠지? 오늘도 가보자 💪" — 오늘 첫 카드
+- "오늘 미션 다 했어! 최고야 🏆"
+
+할 말이 없으면 평소처럼 단어를 넣은 문장을 들려줍니다 (`src/words/sentences.ts`).
+
+## 🈶 한자 8급 (대한검정회)
+
+- 선정한자 30자와 표제훈음은 대한검정회 "8급 신출한자 표제훈음(총30字)" 표 그대로입니다 (`src/hanja/hanja.ts`, 테스트가 표와 같은지 확인).
+- 주제별 6단계 × 5자, 한 단계를 두 묶음(3자 / 2자 + 복습 1자)으로 배웁니다 (`src/hanja/plan.ts`).
+- **그림 이야기**: 그림 → 선으로 그린 모양(한 획씩 그려짐) → 지금 글자. 🔍 진짜 유래(그림에서 나온 글자)와
+  💡 기억 이야기(소리를 빌렸거나 유래가 어려운 글자)를 나눠 표시합니다. 그림은 코드로 그린 SVG입니다.
+- **따라 쓰기**: 획순 보기 + 손가락으로 따라 쓰기 (hanzi-writer). 획순 자료는 Make Me a Hanzi / hanzi-writer-data의
+  30자만 `src/hanja/strokes.json` 에 넣었고, 라이선스(Arphic Public License)는 `public/licenses/ARPHICPL.txt` 입니다.
+- **문제**: 훈음 고르기 · 한자 찾기(한국어로 읽어 줌) · 낱말 읽기(독음) · 짝꿍 글자 — 아는 글자로만 냅니다 (`src/hanja/quiz.ts`).
+  틀린 문제는 뒤로 가서 다시 나오고, 글자마다 복습 상자가 있습니다.
+- **쿠폰**: 묶음을 끝내면 뽑기 — 한 번에 다 맞히면 2장, 아니면 1장. 하루 4번까지 (단어 퀴즈·책 쿠폰과 따로).
+- **모의고사**: 25문제, 18개 이상이면 합격(연습용). 실제 시험 형식은 대한검정회 안내를 따르세요.
+- **📄 시험지**: 공책에 푸는 연습 시험 모양 한 장(14문제)을 다 풀고 '채점하기' — 맞으면 번호에 빨간 ⭕, 틀리면 빗금과
+  빨간 글씨로 정답·훈음("火 불 화")을 적어 줍니다. 1부는 문장 속 한자어(밑줄 친 낱말 읽기 / 동그라미 한 글자의 훈음,
+  예: "다가오는 (火)曜日에는…"), 2부는 "다음 한자를 보고 알맞은 정답을 고르시오"(훈음·한자 찾기·낱말 읽기).
+  문장은 `src/hanja/worksheet.ts` 의 `SENTENCES` 에 더하면 됩니다(8급 글자로만 된 낱말은 읽기, 다른 글자가 섞이면 `focus` 글자의 훈음).
+  모의고사와 따로 있고, 기록은 별점만 줍니다.
+- 소리가 바뀌는 낱말 六月(유월)·十月(시월)은 7살에게 헷갈려서 오늘 공부·모의고사·시험지의 읽기 문제에 내지 않습니다
+  (`SPECIAL_READINGS`, `src/hanja/hanja.ts`). 한자 카드의 활용 단어·설명에는 그대로 있습니다.
+- 한자 공부 시간도 영어 30분에 들어가고, 추천 순서에 "한자 3자 배우기"가 있습니다.
+- **읽어 주기(음성 파일)**: 기기에 한국어 TTS 목소리가 없어도 들리도록 30자 훈음("흙 토")과 모든 낱말 읽기("토목")를
+  미리 만든 mp3(모노 24kHz, 전부 약 0.7MB)로 넣었습니다 — `public/hanja-audio/` 와 `manifest.json`(문장 → 파일 이름).
+  `speakKo()`(`src/alphabet/speech.ts`)가 목록에 있는 문장이면 파일을 틀고, 없거나 재생이 안 될 때만 기기 음성으로 읽습니다.
+  - 엔진: [MeloTTS](https://github.com/myshell-ai/MeloTTS) 한국어 모델 [myshell-ai/MeloTTS-Korean](https://huggingface.co/myshell-ai/MeloTTS-Korean)
+    — 코드·모델 모두 **MIT** 라이선스, 오프라인(CPU)으로 만들었습니다. 조금 천천히(속도 0.8), 훈음은 "흙, 토"처럼 띄어 읽게 했습니다.
+  - 확인: OpenAI Whisper(`openai/whisper-medium`, MIT)로 다시 받아 적어 원문과 비교 — 결과는 `scripts/hanja-tts/verify-report.json`.
+  - 다시 만들기: `scripts/hanja-tts/README.md` (글자·낱말을 더하면 다시 돌려야 하고, 빠지면 `src/hanja/audio.test.ts` 가 실패합니다).
+
+## 🈶 친구용 한자 배포판 (`/homewithreed/hanja/`)
+
+한자 탭만 따로 떼어 친구들에게 나눠 주는 앱입니다. 같은 코드를 `REACT_APP_EDITION=hanja` 로 한 번 더 빌드할 뿐이라
+한자 내용을 고치면 두 앱이 함께 바뀝니다 (`src/edition.ts`).
+
+- 주소: https://goong2001-jpg.github.io/homewithreed/hanja/ (배포 워크플로가 `site/hanja/` 에 넣는다)
+- 다른 점: 탭 없이 한자 화면만 · 우리 집 보상 쿠폰(500원·로블록스·TV) 대신 칭찬 도장 · 위에 "✏️ 내 이름" 칸
+  (시험지·모의고사 합격장에 들어감) · 제목 "한자 8급" · `public/avatar` 그림은 뺌
+- 직접 빌드: `npm run build:hanja` → `build-hanja/`
+- 기록은 각자의 기기(브라우저)에만 저장됩니다. 우리 집 앱과 같은 주소(github.io)라, 같은 기기에서 열면 한자 진도는 서로 이어집니다.
+
+## 놀이터 놀이 (11가지)
+
+| 놀이 | 하는 일 |
+|---|---|
+| 🃏 짝 맞추기 · 🔤 철자 맞추기 · 📚 단어 그림책 · 👩‍🏫 선생님 놀이 · 🏠 물건 찾기 | 배운 단어로 하는 기본 놀이 |
+| ✍️ 듣고 받아쓰기 | 그림 없이 소리만 듣고 글자 조각(가짜 글자 2개 포함)으로 단어 만들기 — 단어당 별 2개 |
+| 🧩 문장 만들기 | 요정 문장(3~5낱말)을 듣고 낱말 조각을 순서대로 누르기 |
+| 🎤 따라 말하기 | 마이크에 대고 말하면 음성 인식(Web Speech API)이 채점 (`src/words/hearing.ts`). 마이크를 못 쓰는 기기에서는 "따라 말했어요" 버튼으로 |
+| 🎯 특별 훈련 | 자주 틀리는 단어(두 번 넘게 틀린 단어)만 모아 카드 보기 → 듣고 고르기. 맞힐 때까지 다시 나옴 |
+| 🔀 헷갈리는 짝 | 퀴즈에서 서로 바꿔 고른 두 단어를 나란히 놓고 소리·첫소리 비교 후 듣고 고르기 |
+| 🎓 내 졸업장 | 졸업 시험 보기와 받은 졸업장 |
+
+## 졸업 시험
+
+소리 단계 하나(묶음 3번)를 끝내면 단어 화면에 "졸업 시험 보기" 버튼이 생깁니다.
+듣고 그림 고르기 5문제 중 4문제를 맞히면 졸업장과 별 10개를 받습니다. 떨어져도 언제든 다시 볼 수 있습니다 (`src/components/GradTest.tsx`).
+
+## 쿠폰 저금통 · 엄마·아빠 확인
+
+- 쿠폰 지갑에서 "🐷 저금"을 누르면 쿠폰(500원 제외)이 저금통으로 들어가고, 모은 장수로 큰 보상을 받습니다.
+  큰 보상의 이름과 필요한 장수는 엄마·아빠 메뉴에서 바꿉니다.
+- 쿠폰을 쓰거나 큰 보상을 받을 때 곱셈 문제(6~9단)를 맞혀야 합니다 (`src/components/ParentGate.tsx`). 엄마·아빠 메뉴에서 끌 수 있습니다.
+
+## 엄마·아빠 메뉴
+
+단어 화면 맨 아래 "👪 엄마·아빠 메뉴 🔒" → 곱셈 문제를 맞히면 열립니다 (`src/components/ParentScreen.tsx`).
+
+- **리포트**: 이번 주 공부한 날·새 단어·정답률, 단어 상태(상자별 개수), 자주 틀리는 단어, 헷갈린 짝
+- **영어 30분 그래프·2주 점검**: 최근 14일 영어 시간(앱 / 앱 밖). 14일을 모두 채우면 말하기·쓰기를 늘려도 좋다고 알려 줌
+- **책장·목소리 앨범**: 읽은 책, 내 문장 노트, 책마다 처음 녹음과 최근 녹음 듣기
+- **쿠폰 그래프**: 최근 14일 동안 받은 쿠폰과 쓴 쿠폰
+- **주간 칭찬 카드**: 이번 주·지난주 카드 보기. 새 주에 처음 열면 지난주 카드가 한 번 자동으로 뜹니다 (`src/components/WeeklyCard.tsx`)
+- **설정**: 아이 이름, 쿠폰 사용 확인, 저금통 큰 보상
+- **기록 백업·옮기기**: 기록 전체를 글자로 복사하거나 파일로 저장하고, 다른 기기에서 불러오기 (`src/words/settings.ts`)
+
+날짜별 기록(`word_log`)은 `src/words/log.ts` 가 적습니다 — 카드·새 단어·정답·오답·익힌 단어·쿠폰·놀이 횟수·앱 시간(초)·앱 밖 시간(분)·읽은 책, 120일 보관.
+
+## 소리
+
+브라우저 음성 합성(Web Speech API)으로 단어·문장·첫소리를 읽어 줍니다. 읽어주기를 지원하지 않는 기기에서는 안내가 뜹니다.
+
+## 데이터 (브라우저 `localStorage`, 서버 없음)
+
+| 키 | 내용 |
+|---|---|
+| `word_progress` | 오늘 진행, 소리 단계 진도, 오답 노트, 간격 반복 상자(`srs`), 쿠폰과 기록 |
+| `word_missions` | 오늘 미션 진행 (날이 바뀌면 초기화) |
+| `word_streak` | 연속 학습 스트릭과 프리즈 |
+| `word_greeted` | 오늘 요정이 인사했는지 |
+| `word_log` | 날짜별 공부 기록 (리포트·그래프·칭찬 카드용) |
+| `word_confusions` | 퀴즈에서 헷갈린 단어 짝 |
+| `word_settings` | 엄마·아빠 설정 (아이 이름, 쿠폰 확인, 큰 보상) |
+| `word_weekly` | 주간 칭찬 카드를 마지막으로 보여준 주 |
+| `word_books` | 책마다 읽은 횟수, 내 문장 노트 |
+| `hanja_progress` | 한자 단계·묶음, 글자별 복습 상자, 모의고사 기록 |
+| IndexedDB `homewithreed-voice` | 책 읽기 녹음 (백업 제외) |
+| `kumon_game_state`, `kumon_items` | 별(⭐)·정답 개수·아바타 아이템 (모든 탭이 같이 씀) |
+| `active_tab` | 마지막으로 보던 탭 |
+
+화면마다 훅을 따로 만들고 `localStorage` 를 공용 저장소로 씁니다. 다른 화면이 봐야 하는 값은 반드시 저장하세요.
+
+## 아바타 그림
+
+`public/avatar/*.webp` — 배경이 이미 투명한 WebP 입니다 (앱 안에서 배경을 지우지 않습니다). 자세한 건 `public/avatar/README.md`.
+
+## 개발
+
+```bash
+npm install
+npm start                                  # 개발 서버
+CI=true npm test -- --watchAll=false       # 미션·간격 반복·스트릭·요정·오늘의 단어 로직 테스트
+CI=true npm run build                      # 배포 빌드 (경고도 실패로 처리)
+```

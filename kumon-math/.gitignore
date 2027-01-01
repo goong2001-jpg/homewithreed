@@ -10,6 +10,7 @@
 
 # production
 /build
+/build-hanja
 
 # misc
 .DS_Store
