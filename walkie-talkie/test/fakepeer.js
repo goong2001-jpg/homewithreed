@@ -45,14 +45,15 @@
   function Peer(id) {
     E.call(this);
     var self = this;
-    this.id = id; this.destroyed = false; this._claimed = false;
+    this.id = id; this.destroyed = false; this.disconnected = false; this._claimed = false;
+    (window.__peers = window.__peers || []).push(this);
     setTimeout(function () {
       if (!claim(id)) { self._emit('error', { type: 'unavailable-id' }); return; }
       self._claimed = true;
       self._bus = new BroadcastChannel('fakepeer');
       self._bus.onmessage = function (ev) {
         var d = ev.data;
-        if (d.to !== self.id) return;
+        if (d.to !== self.id || self.disconnected) return;
         if (d.t === 'connect') { var c = new Conn(self.id, d.from, 'dc', d.cid); c.metadata = d.meta; self._emit('connection', c); c._hello(); }
         if (d.t === 'call') {
           var m = new Conn(self.id, d.from, 'mc', d.cid);
@@ -87,6 +88,23 @@
     openConns[this.id] = [];
     if (this._claimed) { release(this.id); this._claimed = false; }   // 남이 차지한 ID를 지우면 안 된다
   };
-  Peer.prototype.reconnect = function () {};
+  // 브로커 연결만 끊는다(폰이 백그라운드로 간 상황). ID 는 풀려서 남이 차지할 수 있다.
+  Peer.prototype._drop = function () {
+    if (this.destroyed || this.disconnected) return;
+    if (this._claimed) { release(this.id); this._claimed = false; }
+    this.disconnected = true;
+    this._emit('disconnected');
+  };
+  // 진짜 PeerJS 처럼 성공하면 open 을 다시 내고, ID 를 뺏겼으면 unavailable-id 를 낸다
+  Peer.prototype.reconnect = function () {
+    var self = this;
+    this.disconnected = false;
+    setTimeout(function () {
+      if (self.destroyed) return;
+      if (claim(self.id)) { self._claimed = true; self._emit('open', self.id); return; }
+      self._emit('error', { type: 'unavailable-id' });
+      if (!self.destroyed) { self.disconnected = true; self._emit('disconnected'); }
+    }, 20);
+  };
   window.Peer = Peer;
 })();
